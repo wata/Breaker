@@ -42,6 +42,17 @@ struct SystemLoadTests {
         #expect(consumers[0].cpuPercent == 50)
     }
 
+    /// 同じ名前のアプリがまとまったときは、一番重いプロセスの .app のパスを出す。どのコピーが重いのか分かるように
+    @Test func usesBundlePathOfHeaviestProcess() {
+        let processes = [
+            ProcessUsage(cpuPercent: 0, executable: "/private/var/folders/X/d/Wrapper/Golf.app/PlugIns/Widget.appex/Widget"),
+            ProcessUsage(cpuPercent: 95, executable: "/Users/me/Library/Developer/Xcode/UserData/Previews/Simulator Devices/A/Golf.app/Golf"),
+        ]
+        let consumers = SystemLoad.Consumer.consumers(from: processes) { _ in "NiceOn" }
+        #expect(consumers.map(\.name) == ["NiceOn"])
+        #expect(consumers[0].bundlePath == "/Users/me/Library/Developer/Xcode/UserData/Previews/Simulator Devices/A/Golf.app")
+    }
+
     /// 表示名が読めないアプリは .app を除いたファイル名にする
     @Test func fallsBackToBundleFileName() {
         let processes = [ProcessUsage(cpuPercent: 10, executable: "/Applications/HomeReel.app/Contents/MacOS/HomeReel")]

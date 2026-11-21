@@ -73,9 +73,17 @@ extension SystemLoad.Consumer {
             return name
         }
         return groups.map { name, processes in
-            SystemLoad.Consumer(
+            /**
+             同じ名前の別々のコピー（Mac に入れた iOS アプリと、Xcode プレビューのシミュレータの中のもの）がまとまることがある。
+             どれが重いのかを調べられるよう、一番 CPU を使っているプロセスのパスを出す
+             */
+            let bundlePath = processes
+                .filter { $0.bundlePath != nil }
+                .max { $0.cpuPercent < $1.cpuPercent }?
+                .bundlePath
+            return SystemLoad.Consumer(
                 name: name,
-                bundlePath: processes.lazy.compactMap(\.bundlePath).first,
+                bundlePath: bundlePath,
                 cpuPercent: processes.reduce(0) { $0 + $1.cpuPercent }
             )
         }
