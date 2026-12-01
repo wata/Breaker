@@ -3,6 +3,17 @@
     <channel>
         <title>Breaker</title>
         <item>
+            <title>1.3.3</title>
+            <pubDate>Wed, 02 Dec 2026 02:25:20 +0900</pubDate>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>1.3.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[- Fixed: a launchd job no longer keeps showing Error in Log for a failure that was already fixed, when the job writes nothing to its log on success. Breaker also ignores error lines whose timestamp is older than the job's last run, for launchd and cron jobs.
+- Fixed: when several copies of an app with the same name are grouped in the load check, Breaker now shows the path of the copy that is using the most CPU.
+]]></description>
+            <enclosure url="https://github.com/wata/Breaker/releases/download/1.3.3/Breaker-1.3.3.zip" length="5952905" type="application/octet-stream" sparkle:edSignature="9HcpgNfqK9EfxMqrbjEycIjA7CrOheftPAlPNS/b+6lZ+kcsKMrlJlM9mgluitMkHaBlRW5q6WAgN16+H1CBDA=="/>
+        </item>
+        <item>
             <title>1.3.2</title>
             <pubDate>Fri, 20 Nov 2026 10:56:25 +0900</pubDate>
             <sparkle:version>10</sparkle:version>
