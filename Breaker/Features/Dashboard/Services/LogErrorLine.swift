@@ -36,10 +36,12 @@ enum LogErrorLine {
     /// 最後のエラー行。原因はたいてい最後に出るので、それより前のエラー行は使わない
     static func last(in text: String) -> String? {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        return lastIndex(in: lines).map { lines[$0].trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    static func lastIndex(in lines: [Substring]) -> Int? {
         let flags = flags(of: lines)
-        return lines.indices
-            .last { flags[$0] }
-            .map { lines[$0].trimmingCharacters(in: .whitespacesAndNewlines) }
+        return lines.indices.last { flags[$0] }
     }
 
     private static func containsKeyword(_ line: Substring) -> Bool {

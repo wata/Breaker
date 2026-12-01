@@ -165,6 +165,31 @@ struct CronSourceTests {
         #expect(job.scriptURL(fileManager: manager)?.path(percentEncoded: false) == script.path(percentEncoded: false))
     }
 
+    /// 最後に書いた実行の予定より前の日時のエラー行は、前の実行の失敗なので拾わない。最後の実行が書いたエラー行は拾う
+    @Test func ignoresLogErrorWrittenBeforeLatestRun() async throws {
+        let home = try TemporaryDirectory()
+        try FileManager.default.createDirectory(at: home.url.appending(path: "logs"), withIntermediateDirectories: true)
+        let format = Date.VerbatimFormatStyle(
+            format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+            timeZone: .current,
+            calendar: .current
+        )
+        let fixed = "\(Date.now.addingTimeInterval(-12 * 86400).formatted(format)) Error: mount failed\n\(Date.now.formatted(format)) synced\n"
+        let failing = "\(Date.now.formatted(format)) Error: mount failed\n"
+        try fixed.write(to: home.url.appending(path: "logs/fixed.log"), atomically: true, encoding: .utf8)
+        try failing.write(to: home.url.appending(path: "logs/failing.log"), atomically: true, encoding: .utf8)
+        let crontab = """
+            * * * * * /bin/echo a >> ~/logs/fixed.log 2>&1
+            * * * * * /bin/echo b >> ~/logs/failing.log 2>&1
+            """
+        let bootTime = Date.now.addingTimeInterval(-30 * 86400)
+        let shell = Self.shell(crontab: crontab, pmset: ShellOutput(status: 0, stdout: pmsetLine(bootTime, "Start"), stderr: ""))
+        let items = try await CronSource(shell: shell, homeDirectory: home.url, bootTime: { bootTime }, awakeHistory: AwakeHistory(shell: shell)).items()
+
+        #expect(items[0].status == .ok)
+        #expect(items[1].status.reason == "Error in log")
+    }
+
     /// 前回の予定より後に Mac が起動したなら、走っていなくても異常にしない
     @Test func skipsMissedRunBeforeBoot() throws {
         let schedule = Schedule(calendarEntries: [.init(minute: 0)])

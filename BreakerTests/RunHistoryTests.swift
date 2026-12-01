@@ -35,13 +35,28 @@ struct RunHistoryTests {
         )
     }
 
-    /// 未ロードになったら忘れ、読み込み直したらそこから見張り直す
-    @Test func unloadedJobIsForgotten() async {
+    /// 未ロードになったら見張りは忘れ、読み込み直したらそこから見張り直す。読み込み直した後の実行は、未ロードになる前に最後に見た時刻より後に始まっている
+    @Test func unloadedJobIsWatchedAgainAfterReload() async {
         let history = RunHistory()
         _ = await history.observe(key: "a", runs: 3, now: start)
         #expect(await history.observe(key: "a", runs: nil, now: start.addingTimeInterval(60)) == nil)
         let reloaded = start.addingTimeInterval(120)
-        #expect(await history.observe(key: "a", runs: 0, now: reloaded) == Record(watchStart: reloaded, runs: 0, lastObservedRun: nil, lastObservation: reloaded, lastRunNotBefore: nil))
+        let record = await history.observe(key: "a", runs: 0, now: reloaded)
+        #expect(record?.watchStart == reloaded)
+        #expect(record?.lastObservedRun == nil)
+        #expect(record?.lastRunNotBefore == start)
+    }
+
+    /// launchctl が1回だけ見つからないと返しても、最後の実行の下限とログの書き始めの位置は失わない
+    @Test func briefNotFoundKeepsLastRunBound() async {
+        let history = RunHistory()
+        _ = await history.observe(key: "a", runs: 3, logSizes: ["/a.log": 100], now: start)
+        let ran = start.addingTimeInterval(60)
+        _ = await history.observe(key: "a", runs: 4, logSizes: ["/a.log": 100], now: ran)
+        _ = await history.observe(key: "a", runs: nil, now: ran.addingTimeInterval(60))
+        let record = await history.observe(key: "a", runs: 4, logSizes: ["/a.log": 100], now: ran.addingTimeInterval(120))
+        #expect(record?.lastRunNotBefore == start)
+        #expect(record?.lastRunLogOffsets == ["/a.log": 100])
     }
 
     /// 前回の終了までに見た runs から変わっていれば、その実行は前回最後に見た時刻より後に始まっている

@@ -373,6 +373,53 @@ struct LaunchAgentSourceTests {
         #expect(try #require(job(observed)?.lastRun) > watchStart)
     }
 
+    /**
+     直した後は正常なときに何も書かないジョブ（dev.wata.nasne-photos-export で起きた）。標準エラーの末尾には直す前の失敗が残り、更新時刻も古いまま。
+     launchctl が1回だけ見つからないと返しても、実行を見た後は警告しない。新しい失敗が書かれたら、今までどおり警告する
+     */
+    @Test func oldErrorStaysHiddenAfterBriefNotFound() async throws {
+        let home = try TemporaryDirectory()
+        let agents = home.url.appending(path: "Library/LaunchAgents", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
+        let log = home.url.appending(path: "upload.log")
+        let logPath = log.path(percentEncoded: false)
+        try "2026-11-20 17:06:32 mount failed: mount_smbfs: server connection failed (-5016)\n".write(to: log, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-12 * 86400)], ofItemAtPath: logPath)
+        try writePlist(
+            ["Label": "com.example.upload", "ProgramArguments": ["/bin/sh", "-c", "true"], "StartInterval": 1800, "StandardErrorPath": logPath],
+            to: agents.appending(path: "com.example.upload.plist")
+        )
+        let exited = try fixture("launchctl-print-exited")
+        // nil は launchctl が「見つからない」と返すこと
+        let runs = Mutex<Int?>(546)
+        let shell = StubShell { call in
+            guard call.arguments.last != "gui/501" else {
+                return ShellOutput(status: 0, stdout: "", stderr: "")
+            }
+            return runs.withLock { runs in
+                runs.map { ShellOutput(status: 0, stdout: exited.replacing("runs = 1", with: "runs = \($0)"), stderr: "") }
+                    ?? ShellOutput(status: 113, stdout: "", stderr: "Could not find service")
+            }
+        }
+        let source = source(shell, home: home.url, runHistory: RunHistory())
+
+        // 最後の実行がいつか分からないうちは、末尾のエラーを最新の実行のものとして出す
+        #expect(try await source.items().first?.status.reason == "Error in log")
+        runs.withLock { $0 = 547 }
+        #expect(try await source.items().first?.status == .ok)
+        runs.withLock { $0 = nil }
+        _ = try await source.items()
+        runs.withLock { $0 = 547 }
+        #expect(try await source.items().first?.status == .ok)
+
+        let handle = try FileHandle(forWritingTo: log)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("\(Date.now.formatted(.iso8601)) mount failed: (-5016)\n".utf8))
+        try handle.close()
+        runs.withLock { $0 = 548 }
+        #expect(try await source.items().first?.status.reason == "Error in log")
+    }
+
     /// 実機の launchd ジョブの判定を目で確かめる用。`TEST_RUNNER_BREAKER_LIVE_LAUNCHD=1 xcodebuild test ...` のときだけ動き、launchctl は読むだけ
     @Test(.enabled(if: ProcessInfo.processInfo.environment["BREAKER_LIVE_LAUNCHD"] != nil))
     func printsLiveJobs() async throws {

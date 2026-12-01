@@ -92,9 +92,15 @@ struct CronSource: ItemSource {
         let lastRun = LogReader.lastModificationDate(of: logPaths)
         let fileFailure = HealthCheck.fileFailure(in: Self.requirements(of: command), home: homeDirectory) { HealthCheck.fileState(atPath: $0) }
         let missedRun = await awakeMissedRun(Self.missedRun(schedule: schedule, lastRun: lastRun, now: now, bootTime: bootTime), now: now)
-        // ログを読むのは C を出しうるとき（ほかに問題が無く、ログがある）だけにする
+        /**
+         ログを読むのは C を出しうるとき（ほかに問題が無く、ログがある）だけにする。
+         最後に書いた実行は、最後に書いた時刻の直前の予定に始まっている。それより前の日時の行は前の実行の失敗なので拾わない
+         */
         let logError = fileFailure == nil && missedRun == nil && lastRun != nil
-            ? HealthCheck.logError(in: await LogReader.tails(of: logPaths, lineCount: HealthCheck.logLineCount))
+            ? HealthCheck.logError(
+                in: await LogReader.tails(of: logPaths, lineCount: HealthCheck.logLineCount),
+                notBefore: lastRun.flatMap { schedule?.previousRun(atOrBefore: $0) }
+            )
             : nil
         let detail = MonitoredItem.CronJob(
             line: entry.line,

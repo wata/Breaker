@@ -207,11 +207,35 @@ enum HealthCheck {
 
     // MARK: - C. ログのエラー
 
-    /// 渡した順（標準エラー → 標準出力）に、それぞれ最後の `logLineCount` 行から最後のエラー行を探す
-    static func logError(in logs: [String]) -> String? {
+    /**
+     渡した順（標準エラー → 標準出力）に、それぞれ最後の `logLineCount` 行から最後のエラー行を探す。
+     `notBefore` は最後の実行が始まったのがこれより後と分かっている時刻。行の頭の日時がそれより前なら、直した後も残っている前の実行の失敗なので拾わない
+     */
+    static func logError(in logs: [String], notBefore: Date? = nil, calendar: Calendar = .current) -> String? {
         logs.lazy
-            .compactMap { LogErrorLine.last(in: LogReader.lastLines(of: $0, count: logLineCount)) }
+            .compactMap { currentErrorLine(in: LogReader.lastLines(of: $0, count: logLineCount), notBefore: notBefore, calendar: calendar) }
             .first
             .map { $0.count > maxLogErrorLength ? String($0.prefix(maxLogErrorLength)) + "…" : $0 }
+    }
+
+    /**
+     エラー行に日時が無ければ、その前でいちばん近い日時の付いた行の時刻をその行の時刻とする（複数行の例外やスタックの続きの行）。
+     どこにも日時が無ければ、いつ書かれたか分からないので拾う
+     */
+    private static func currentErrorLine(in text: String, notBefore: Date?, calendar: Calendar) -> String? {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let index = LogErrorLine.lastIndex(in: lines) else {
+            return nil
+        }
+        if
+            let notBefore,
+            let written = lines[...index].reversed().lazy.compactMap({ LogTimestamp.date(in: $0, calendar: calendar) }).first,
+            // 行の日時は秒までなので、その秒の終わりまでに書かれたとみなす。最後の実行と同じ秒に書いた行を落とさないため
+            written.addingTimeInterval(1) <= notBefore
+        {
+            return nil
+        } else {
+            return lines[index].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
     }
 }

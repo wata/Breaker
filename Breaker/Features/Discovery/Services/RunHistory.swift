@@ -59,21 +59,27 @@ actor RunHistory {
     func observe(key: String, runs: Int?, logSizes: [String: Int] = [:], now: Date) -> Record? {
         let record = Self.updated(records[key], saved: saved[key], runs: runs, logSizes: logSizes, now: now)
         records[key] = record
-        saved[key] = record.map {
-            Saved(
-                runs: $0.runs,
-                lastObservation: $0.lastObservation,
-                lastRunNotBefore: $0.lastRunNotBefore,
-                logSizes: $0.logSizes,
-                lastRunLogOffsets: $0.lastRunLogOffsets
-            )
+        /**
+         未ロードに見えても、保存した記録は消さない。launchctl はロードしたままのジョブを1回だけ見つからないと返すことがあり、
+         消すと次に実行を見るまで最後の実行の下限が分からず、直した後の古い失敗をログにエラーとして出し直してしまう。
+         本当に読み込み直したなら runs が変わるので、前回最後に見た時刻が下限になる（読み込み直した後の実行はそれより後に始まる）
+         */
+        guard let record else {
+            return nil
         }
+        saved[key] = Saved(
+            runs: record.runs,
+            lastObservation: record.lastObservation,
+            lastRunNotBefore: record.lastRunNotBefore,
+            logSizes: record.logSizes,
+            lastRunLogOffsets: record.lastRunLogOffsets
+        )
         defaults?.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
         return record
     }
 
     /**
-     未ロード（runs が nil）のジョブは忘れる。読み込み直したら、そこから見張り直す。
+     未ロード（runs が nil）のジョブの見張りは忘れる。読み込み直したら、そこから見張り直す（保存した下限は `observe` が残す）。
      起動して初めて見たときは、前回の終了までに見た runs から変わっていれば、その実行は前回最後に見た時刻より後に始まっている。
      Mac の再起動で runs が数え直されて偶然同じになっても、前回の下限を引き継ぐだけなので古いログを見落とす側にはずれない
      */

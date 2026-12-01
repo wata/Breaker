@@ -233,6 +233,51 @@ struct HealthCheckTests {
         #expect(error.hasSuffix("…"))
     }
 
+    /// 直した後は正常なときに何も書かないジョブでは、末尾に前の実行の失敗が残る。その行の日時が最後の実行より前なら拾わない
+    @Test func logErrorIgnoresLineWrittenBeforeLastRun() throws {
+        let log = """
+            2026-11-20 16:36:30 mount failed: mount_smbfs: server connection failed: Socket is not connected (-5016)
+            2026-11-20 17:06:32 mount failed: mount_smbfs: server connection failed: Socket is not connected (-5016)
+            """
+        let lastRunNotBefore = try #require(Self.calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 1, minute: 42)))
+        #expect(HealthCheck.logError(in: [log], notBefore: lastRunNotBefore, calendar: Self.calendar) == nil)
+        // 最後の実行がどこまでかを知らないときは、今までどおり拾う
+        #expect(HealthCheck.logError(in: [log], calendar: Self.calendar)?.hasPrefix("2026-11-20 17:06:32 mount failed") == true)
+    }
+
+    /// 最後の実行が書いた新しい失敗は、前の実行の失敗の後ろにあっても拾う
+    @Test func logErrorKeepsLineWrittenByLastRun() throws {
+        let log = """
+            2026-11-20 17:06:32 mount failed: (-5016)
+            2026-12-02 01:43:05 mount failed: (-5016)
+            """
+        let lastRunNotBefore = try #require(Self.calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 1, minute: 42)))
+        #expect(HealthCheck.logError(in: [log], notBefore: lastRunNotBefore, calendar: Self.calendar) == "2026-12-02 01:43:05 mount failed: (-5016)")
+    }
+
+    /// 日時の無い続きの行は、その前の日時の付いた行と同じ時刻に書かれたものとする
+    @Test func logErrorUsesTimestampOfPrecedingLine() throws {
+        let old = "[2026-11-20T17:06:32+09:00] upload\nTraceback (most recent call last)\n  File \"a.py\"\nKeyError: 'x'"
+        let new = "[2026-12-02T01:43:05+09:00] upload\nTraceback (most recent call last)\n  File \"a.py\"\nKeyError: 'x'"
+        let lastRunNotBefore = try #require(Self.calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 1, minute: 42)))
+        #expect(HealthCheck.logError(in: [old], notBefore: lastRunNotBefore, calendar: Self.calendar) == nil)
+        #expect(HealthCheck.logError(in: [new], notBefore: lastRunNotBefore, calendar: Self.calendar) == "KeyError: 'x'")
+        // 日時がどこにも無ければ、いつ書かれたか分からないので拾う
+        #expect(HealthCheck.logError(in: ["Error: token expired"], notBefore: lastRunNotBefore, calendar: Self.calendar) == "Error: token expired")
+    }
+
+    @Test func logTimestampReadsCommonFormats() throws {
+        let expected = try #require(Self.calendar.date(from: DateComponents(year: 2026, month: 11, day: 20, hour: 17, minute: 6, second: 32)))
+        #expect(LogTimestamp.date(in: "2026-11-20 17:06:32 mount failed", calendar: Self.calendar) == expected)
+        #expect(LogTimestamp.date(in: "2026-11-20T17:06:32.123 Error", calendar: Self.calendar) == expected)
+        #expect(LogTimestamp.date(in: "[2026/11/20 17:06:32] Error", calendar: Self.calendar) == expected)
+        #expect(LogTimestamp.date(in: "2026-11-20T08:06:32Z Error", calendar: Self.calendar) == expected)
+        #expect(LogTimestamp.date(in: "2026-11-20 17:06:32.991580 -- Error", calendar: Self.calendar) == expected)
+        #expect(LogTimestamp.date(in: "2026-11-20T03:06:32-05:00 Error", calendar: Self.calendar) == expected)
+        // 行の途中の日付は書いた時刻ではない
+        #expect(LogTimestamp.date(in: "Error: no files since 2026-11-20 17:06:32", calendar: Self.calendar) == nil)
+    }
+
     /// サイドバーと通知に出す行に、ログの色の ESC 列が残らない
     @Test func logErrorFromColoredLogHasNoEscapes() async throws {
         let directory = try TemporaryDirectory()

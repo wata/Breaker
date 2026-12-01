@@ -221,7 +221,8 @@ struct LaunchAgentSource: ItemSource {
 
     /**
      標準エラーを先に見る。原因は標準エラーに出ることが多い。最後の実行より前に書かれたログは、直した後の古い失敗なので見ない。
-     最後の実行が書き始めた位置が分かればそこから後だけを、分からなければ最後の実行の後に更新されたファイルの末尾を見る
+     最後の実行が書き始めた位置が分かればそこから後だけを、分からなければ最後の実行の後に更新されたファイルの末尾を見る。
+     末尾に日時の付いた行があれば、最後の実行より前の行も除く（書き始めた位置を知らない古い記録から引き継いだときのため）
      */
     private static func logError(of job: Job, since record: RunHistory.Record?) async -> String? {
         let paths = job.logPaths.filter { path in
@@ -231,7 +232,8 @@ struct LaunchAgentSource: ItemSource {
             return LogReader.lastModificationDate(of: [path]).map { $0 >= lastRunNotBefore } ?? false
         }
         return HealthCheck.logError(
-            in: await LogReader.tails(of: paths, lineCount: HealthCheck.logLineCount, from: record?.lastRunLogOffsets ?? [:])
+            in: await LogReader.tails(of: paths, lineCount: HealthCheck.logLineCount, from: record?.lastRunLogOffsets ?? [:]),
+            notBefore: record?.lastRunNotBefore
         )
     }
 }
