@@ -3,6 +3,21 @@
     <channel>
         <title>Breaker</title>
         <item>
+            <title>1.4.0</title>
+            <pubDate>Tue, 08 Dec 2026 16:29:36 +0900</pubDate>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[- New: the load check now also watches memory. It flags swap that has grown to half of your installed memory, and apps that macOS closed to free memory in the last 24 hours. When memory is the problem, the detail lists the apps using the most memory and how long they have been running.
+- New: a CPU problem and a memory problem are now shown together, with both rows marked in the detail.
+- New: a Displays item appears when a monitor is connected. It shows the refresh rate of each display and marks one stuck below 50 Hz, which usually means a cable or adapter that can't carry 60 Hz. It is shown in color only and never notified.
+- New: launchd jobs left behind by apps you deleted are marked, with the missing program's path.
+- New: the network check points out when only IPv4 is slow while IPv6 is fast, after two checks in a row, and when responsiveness under load is low. A new Latency section shows the round-trip time over IPv4 and IPv6.
+- New: Copy Mac Diagnosis Prompt for AI in the Item menu copies the state of your whole Mac, including battery, recent crashes and old Xcode build folders, with safety rules that keep the AI to read-only checks until you approve a change.
+]]></description>
+            <enclosure url="https://github.com/wata/Breaker/releases/download/1.4.0/Breaker-1.4.0.zip" length="6129052" type="application/octet-stream" sparkle:edSignature="2uPKmKWmmmgHa2AkronUx79naihS5yJxi4PBfD+6HjDPXfIUUFrvS2X+3VV5fqTUHoU1p629vnj2v7qoAtGJDw=="/>
+        </item>
+        <item>
             <title>1.3.3</title>
             <pubDate>Wed, 02 Dec 2026 02:25:20 +0900</pubDate>
             <sparkle:version>11</sparkle:version>
