@@ -13,10 +13,25 @@ extension ItemDetailView {
         let status: ItemStatus
 
         var body: some View {
-            let finding = LoadCheck.finding(in: load, now: load.history.last?.date ?? .now)
+            let finding = LoadCheck.finding(in: load, now: load.checkDate)
             let highlight = status.isAbnormal ? status : nil
             let culprit = load.culprit
             let sinceDate = culprit.flatMap { LoadCheck.sinceDate(of: $0, in: load.history) }
+
+            let isMemoryProblem = finding?.isMemoryProblem == true
+
+            // メモリの要確認では、原因の行（スワップなど）と何がメモリを使っているかを CPU より先に見せる
+            if isMemoryProblem {
+                MacSection(load: load, finding: finding, highlight: highlight)
+            }
+
+            if !load.memoryConsumers.isEmpty {
+                Section("Using the Memory") {
+                    ForEach(load.topMemoryConsumers, id: \.name) { consumer in
+                        MemoryConsumerRow(consumer: consumer)
+                    }
+                }
+            }
 
             Section("Using the CPU") {
                 ForEach(load.topConsumers, id: \.name) { consumer in
@@ -41,7 +56,10 @@ extension ItemDetailView {
                 }
             }
 
-            if !load.isThermalAndMemoryNormal {
+            if
+                !load.isThermalAndMemoryNormal,
+                !isMemoryProblem
+            {
                 MacSection(load: load, finding: finding, highlight: highlight)
             }
         }
@@ -66,6 +84,52 @@ extension ItemDetailView {
                     value: load.memoryPressure.title,
                     highlight: finding == .memoryShortage ? highlight : nil
                 )
+
+                MetricRow(
+                    title: "Swap Used",
+                    value: SystemLoad.memoryText(load.memory.swapUsedBytes),
+                    note: String(
+                        localized: "Memory installed: \(SystemLoad.memoryText(load.memory.physicalBytes))",
+                        comment: "Note under the swap used, e.g. Memory installed: 32 GB"
+                    ),
+                    highlight: finding == .swapFilling ? highlight : nil
+                )
+
+                if
+                    let lastJetsamDate = load.memory.lastJetsamDate,
+                    LoadCheck.hasRecentJetsam(load.memory, now: load.checkDate)
+                {
+                    MetricRow(
+                        title: "Last Closed to Free Memory",
+                        value: MonitoredItem.formatRunDate(lastJetsamDate, now: .now),
+                        highlight: finding == .processesTerminated ? highlight : nil
+                    )
+                }
+            }
+        }
+    }
+
+    /// メモリを使っているアプリと、いつから開いているか。開いたまま忘れている古いものを見つけられるようにする
+    struct MemoryConsumerRow: View {
+        let consumer: SystemLoad.MemoryConsumer
+
+        var body: some View {
+            LabeledContent {
+                Text(SystemLoad.memoryText(consumer.residentBytes))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .textSelection(.enabled)
+            } label: {
+                AppLabel(
+                    name: consumer.name,
+                    bundlePath: consumer.bundlePath,
+                    detail: consumer.startDate.map { startDate in
+                        String(
+                            localized: "Open since \(MonitoredItem.formatRunDate(startDate, now: .now))",
+                            comment: "When the app (or the oldest of its processes) was started, e.g. Open since Fri 9:30"
+                        )
+                    }
+                )
             }
         }
     }
@@ -88,20 +152,38 @@ extension ItemDetailView {
                         .monospacedDigit()
                 }
             } label: {
-                HStack(spacing: Spacing.tight) {
-                    AppIcon(bundlePath: consumer.bundlePath)
+                AppLabel(
+                    name: consumer.name,
+                    bundlePath: consumer.bundlePath,
+                    detail: sinceDate.map { sinceDate in
+                        String(
+                            localized: "Since \(MonitoredItem.formatRunDate(sinceDate, now: .now))",
+                            comment: "When the app started using a lot of CPU, e.g. Since Today 14:05"
+                        )
+                    }
+                )
+            }
+        }
+    }
 
-                    VStack(alignment: .leading, spacing: Spacing.hairline) {
-                        Text(consumer.name)
+    /// CPU とメモリの行で共通の、アプリのアイコンと名前。2行目にはその行の「いつから」を出す
+    struct AppLabel: View {
+        let name: String
+        let bundlePath: String?
+        let detail: String?
 
-                        if let sinceDate {
-                            Text(
-                                "Since \(MonitoredItem.formatRunDate(sinceDate, now: .now))",
-                                comment: "When the app started using a lot of CPU, e.g. Since Today 14:05"
-                            )
+        var body: some View {
+            HStack(spacing: Spacing.tight) {
+                AppIcon(bundlePath: bundlePath)
+
+                VStack(alignment: .leading, spacing: Spacing.hairline) {
+                    Text(verbatim: name)
+
+                    if let detail {
+                        Text(detail)
                             .font(.Base.regular)
                             .foregroundStyle(.secondary)
-                        }
+                            .monospacedDigit()
                     }
                 }
             }
@@ -255,8 +337,15 @@ extension SystemLoad {
         Array(consumers.prefix(Self.listedConsumerCount))
     }
 
-    /// 熱で絞られておらず（fair までは絞らない）、メモリにも余裕がある
+    var topMemoryConsumers: [MemoryConsumer] {
+        Array(memoryConsumers.prefix(Self.listedConsumerCount))
+    }
+
+    /// 熱で絞られておらず（fair までは絞らない）、メモリにも余裕がある（スワップが溜まっておらず、最近終了されたプロセスも無い）
     var isThermalAndMemoryNormal: Bool {
-        [.nominal, .fair].contains(thermalState) && memoryPressure == .normal
+        [.nominal, .fair].contains(thermalState)
+            && memoryPressure == .normal
+            && !LoadCheck.isSwapFilling(memory)
+            && !LoadCheck.hasRecentJetsam(memory, now: checkDate)
     }
 }

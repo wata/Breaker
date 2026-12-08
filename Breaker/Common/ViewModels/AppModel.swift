@@ -105,6 +105,8 @@ final class AppModel {
     }
     /// 操作中の項目。launchctl の連打で状態が食い違わないよう、操作は同時に1つだけにする
     private(set) var actingItemID: MonitoredItem.ID?
+    /// 診断の依頼文を作っている間。system_profiler に数秒かかるので、その間はメニューを無効にして重ねて押させない
+    private(set) var isDiagnosing = false
     var pendingAction: PendingAction?
     var failureMessage: String?
     var scheduleEditing: ScheduleEditing?
@@ -284,6 +286,14 @@ final class AppModel {
         if [.systemAgents, .daemons].contains(launchdScope) {
             launchdScope = .home
         }
+    }
+
+    /// 「ホームだけ」の絞り込みに関係なく、検出したすべての項目を渡す。残骸のジョブは `/Library` にある
+    func copyDiagnosis() async {
+        guard !isDiagnosing else { return }
+        isDiagnosing = true
+        defer { isDiagnosing = false }
+        await performer.copyDiagnosis(of: items)
     }
 
     /// 詳細ペインのボタンと右クリックメニューの入り口。停止は確認を挟み、スケジュール編集はシートを開く

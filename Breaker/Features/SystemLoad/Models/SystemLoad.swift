@@ -23,6 +23,18 @@ struct SystemLoad: Hashable, Sendable {
         case critical
     }
 
+    /**
+     スワップと、macOS がメモリ不足でプロセスを終了させた記録。メモリプレッシャーは、スワップに逃がして持ちこたえている間は
+     危険にならず、スワップが物理メモリに近いほど溜まって Mac 全体が重くなっていても見えなかった
+     */
+    struct Memory: Hashable, Sendable {
+        let physicalBytes: Int64
+        let swapUsedBytes: Int64
+        let swapTotalBytes: Int64
+        /// 判定の期間の中で、いちばん新しいメモリ不足の JetsamEvent の時刻。無ければ nil（`JetsamReports`）
+        let lastJetsamDate: Date?
+    }
+
     /// CPU を使っているアプリ（.app の中の補助プロセスもまとめる）か、アプリに入っていないプロセス
     struct Consumer: Hashable, Sendable {
         let name: String
@@ -32,6 +44,15 @@ struct SystemLoad: Hashable, Sendable {
         let cpuPercent: Double
     }
 
+    /// メモリを使っているアプリ。`Consumer` と同じまとめ方をする
+    struct MemoryConsumer: Hashable, Sendable {
+        let name: String
+        let bundlePath: String?
+        let residentBytes: Int64
+        /// まとめたプロセスのうち一番古い起動時刻。開いたまま忘れているものを見つけられるよう、いつから動いているかを見せる
+        let startDate: Date?
+    }
+
     /// 1コアを使い切って 100。見せるときは `macPercent(of:)` で全体比に直す
     let cpuPercent: Double
     let coreCount: Int
@@ -39,10 +60,18 @@ struct SystemLoad: Hashable, Sendable {
     let loadAverage: Double
     let thermalState: ThermalState
     let memoryPressure: MemoryPressure
+    let memory: Memory
     /// CPU を使っている順
     let consumers: [Consumer]
+    /// メモリを使っている順。毎分 ps を2回走らせないよう、メモリの要確認のときだけ読む。それ以外は空
+    let memoryConsumers: [MemoryConsumer]
     /// 古い順。今の値（`cpuPercent`・`consumers`）も最後の1件として入っている
     let history: [LoadSample]
+
+    /// 測った時刻。記録の最後の1件が今の値
+    var checkDate: Date {
+        history.last?.date ?? .now
+    }
 
     /// 1コア＝100 の値を、Mac 全体を 100 とした割合に直す
     func macPercent(of corePercent: Double) -> Double {

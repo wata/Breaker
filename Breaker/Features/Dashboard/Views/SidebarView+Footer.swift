@@ -9,12 +9,16 @@ extension SidebarView {
     struct Footer: View {
         let lastRefreshDate: Date?
         let isRefreshing: Bool
+        /// メニューバーから診断の依頼文を作っている間。数秒かかり、メニューを閉じると何も見えないのでここに出す
+        var isDiagnosing = false
         let refreshAction: () -> Void
 
         var body: some View {
             // 表示したまま時間が経っても「5分前」が古くならないよう、分が変わるたびにこの文字だけ描き直す
             TimelineView(.everyMinute) { context in
-                let status = isRefreshing ? String(localized: "Refreshing…") : lastRefreshDate.map { Self.lastRefreshText($0, now: context.date) }
+                let status = (isDiagnosing ? String(localized: "Preparing Mac Diagnosis…", comment: "Sidebar footer while the Mac diagnosis prompt for AI is being prepared before it is copied") : nil)
+                    ?? (isRefreshing ? String(localized: "Refreshing…") : nil)
+                    ?? lastRefreshDate.map { Self.lastRefreshText($0, now: context.date) }
 
                 HStack(spacing: Spacing.micro) {
                     if let status {

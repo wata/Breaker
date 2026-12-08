@@ -65,6 +65,9 @@ extension MonitoredItem {
         case .storage(let usage):
             return usage.summary(locale: locale)
 
+        case .display(let setup):
+            return setup.summary()
+
         case .launchdJob, .cronJob, .folderAction, .sourceFailure:
             break
         }

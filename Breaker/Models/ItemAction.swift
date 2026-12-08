@@ -136,7 +136,7 @@ extension MonitoredItem {
                 ItemAction(title: ItemAction.stopTitle, systemImage: "pause.circle", operation: .unavailable, isEnabled: false),
             ]
 
-        case .folderAction, .network, .systemLoad, .storage, .sourceFailure:
+        case .folderAction, .network, .systemLoad, .storage, .display, .sourceFailure:
             []
         }
     }
@@ -157,7 +157,7 @@ extension MonitoredItem {
                 isEnabled: status.isAbnormal
             )
 
-        case .network, .systemLoad, .storage:
+        case .network, .systemLoad, .storage, .display:
             ItemAction(title: ItemAction.copyPromptTitle, systemImage: ItemAction.copyPromptSystemImage, operation: .copyPrompt(self))
 
         case .folderAction, .sourceFailure:
@@ -225,7 +225,7 @@ extension MonitoredItem {
             }
             return nil
 
-        case .folderAction, .network, .systemLoad, .storage, .sourceFailure:
+        case .folderAction, .network, .systemLoad, .storage, .display, .sourceFailure:
             return nil
         }
     }
@@ -263,7 +263,7 @@ extension MonitoredItem {
                     ItemAction(title: String(localized: "Show \(url.lastPathComponent) in Finder"), systemImage: "magnifyingglass", operation: .reveal(url))
                 }
 
-        case .network, .systemLoad, .storage, .sourceFailure:
+        case .network, .systemLoad, .storage, .display, .sourceFailure:
             []
         }
     }

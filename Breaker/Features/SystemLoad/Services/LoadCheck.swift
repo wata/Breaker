@@ -11,6 +11,21 @@ enum LoadCheck {
         /// 同じアプリ（プロセス）が CPU を使い続けている
         case sustainedConsumer(name: String)
         case memoryShortage
+        /// スワップが物理メモリの半分を超えて溜まっている。メモリプレッシャーが危険にならないまま Mac 全体が重くなる
+        case swapFilling
+        /// macOS がメモリ不足でプロセスを終了させた（JetsamEvent）
+        case processesTerminated
+
+        /// メモリが足りないことによる要確認。メモリを使っているアプリを読んで見せる
+        var isMemoryProblem: Bool {
+            switch self {
+            case .memoryShortage, .swapFilling, .processesTerminated:
+                true
+
+            case .thermalThrottling, .sustainedConsumer:
+                false
+            }
+        }
 
         var status: ItemStatus {
             switch self {
@@ -22,6 +37,12 @@ enum LoadCheck {
 
             case .memoryShortage:
                 .warning(reason: String(localized: "Memory is running low", comment: "Reason of the system load item when the memory pressure is critical"))
+
+            case .swapFilling:
+                .warning(reason: String(localized: "Swap is filling up", comment: "Reason of the system load item when the swap used on disk has grown to half of the physical memory or more"))
+
+            case .processesTerminated:
+                .warning(reason: String(localized: "Apps were closed to free memory", comment: "Reason of the system load item when macOS recently terminated processes because memory ran out (a Jetsam event)"))
             }
         }
     }
@@ -40,8 +61,18 @@ enum LoadCheck {
      ほとんどの時間に使っていたことも求める
      */
     static let presenceRatio = 0.8
+    /**
+     スワップの使用量が物理メモリに対してこれ以上なら溜まっているとみなす。32 GB の Mac で 27 GB のスワップを使い、
+     メモリプレッシャーは正常のまま全体が重くなっていた（2026-12-08）
+     */
+    static let swapShareThreshold = 0.5
+    /// メモリ不足でプロセスが終了された報告を、どれだけの間「最近」とみなすか。1日1回の再起動のような間隔で起きていれば見える長さ
+    static let jetsamWindow: TimeInterval = 24 * 60 * 60
 
-    /// 熱 → 使い続けているアプリ → メモリの順に、1つだけ返す。熱で絞られていると、ほかの値も熱のせいで悪く見える
+    /**
+     熱 → 使い続けているアプリ → メモリの順に、1つだけ返す。熱で絞られていると、ほかの値も熱のせいで悪く見える。
+     メモリの中では今足りないこと → スワップ → 終了された記録の順にし、今起きていることを先に出す
+     */
     static func finding(in load: SystemLoad, now: Date) -> Finding? {
         if [.serious, .critical].contains(load.thermalState) {
             return .thermalThrottling
@@ -52,7 +83,21 @@ enum LoadCheck {
         if load.memoryPressure == .critical {
             return .memoryShortage
         }
+        if isSwapFilling(load.memory) {
+            return .swapFilling
+        }
+        if hasRecentJetsam(load.memory, now: now) {
+            return .processesTerminated
+        }
         return nil
+    }
+
+    static func isSwapFilling(_ memory: SystemLoad.Memory) -> Bool {
+        memory.physicalBytes > 0 && Double(memory.swapUsedBytes) >= Double(memory.physicalBytes) * swapShareThreshold
+    }
+
+    static func hasRecentJetsam(_ memory: SystemLoad.Memory, now: Date) -> Bool {
+        memory.lastJetsamDate.map { $0 > now.addingTimeInterval(-jetsamWindow) } ?? false
     }
 
     /**
@@ -96,7 +141,7 @@ enum LoadCheck {
 extension SystemLoad {
     /// 使い続けていると判定したアプリ。詳細とプロンプトで原因として指す
     var culprit: String? {
-        if case .sustainedConsumer(let name) = LoadCheck.finding(in: self, now: history.last?.date ?? .now) {
+        if case .sustainedConsumer(let name) = LoadCheck.finding(in: self, now: checkDate) {
             name
         } else {
             nil

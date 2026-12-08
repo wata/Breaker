@@ -127,7 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
      `NetworkSource` は揺れ止めの記録を、検出の Source は取り直しをまたぐ履歴を持つので、1つずつ作って持ち続ける。
      NetworkSource は計測の状態を読み、スケジューラは最新の接続チェックを条件にして終わったら一覧を取り直すので互いを参照し合う。
      スケジューラだけを作り終えてから入れて輪を解く。ストレージの走査も同じ形で結ぶ。
-     負荷とストレージも、テストやプレビューで ps や du を走らせないよう、ネットワークと同じくここで足す
+     負荷・ストレージ・ディスプレイも、テストやプレビューで ps や du を走らせたり実機のモニターを読んだりしないよう、ネットワークと同じくここで足す
      */
     private static func makeLiveModels() -> Models {
         let schedulerReference = WeakReference<SpeedTestScheduler>()
@@ -138,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let storageSource = StorageSource(scan: { @MainActor in
             scannerReference.object?.lastScan
         })
-        let discovery = ItemDiscovery(sources: ItemDiscovery.standardSources + [networkSource, SystemLoadSource(), storageSource])
+        let discovery = ItemDiscovery(sources: ItemDiscovery.standardSources + [networkSource, SystemLoadSource(), storageSource, DisplaySource()])
         let appModel = AppModel(discover: { await discovery.items() })
         let scheduler = SpeedTestScheduler(
             conditions: { SpeedTestScheduler.Conditions(latestCheck: await networkSource.latestCheck()) },

@@ -87,8 +87,36 @@ struct NetworkCheckTests {
 
     /// 速度の値そのものは判定しない（遅くても正常）
     @Test func slowSpeedTestIsOK() {
-        let speed = SpeedTestRecord.Speed(downloadBitsPerSecond: 1_000, uploadBitsPerSecond: 1_000, responsiveness: 10, baseRoundTripMilliseconds: 500)
+        let speed = SpeedTestRecord.Speed(downloadBitsPerSecond: 1_000, uploadBitsPerSecond: 1_000, responsiveness: 1_000, baseRoundTripMilliseconds: 500)
         #expect(NetworkCheck.finding(in: Self.health(lastSpeedTest: SpeedTestRecord(date: Date(timeIntervalSince1970: 0), outcome: .succeeded(speed)))) == nil)
+    }
+
+    /// 計測中の応答性が 300 RPM 未満なら、使っている最中に遅延が膨らむ（Bufferbloat）。応答性の無い計測は判定しない
+    @Test func lowResponsivenessThreshold() {
+        let record = { (responsiveness: Double?) in
+            SpeedTestRecord(
+                date: Date(timeIntervalSince1970: 0),
+                outcome: .succeeded(SpeedTestRecord.Speed(downloadBitsPerSecond: 3e8, uploadBitsPerSecond: 3e8, responsiveness: responsiveness, baseRoundTripMilliseconds: 14))
+            )
+        }
+        #expect(NetworkCheck.finding(in: Self.health(lastSpeedTest: record(300))) == nil)
+        #expect(NetworkCheck.finding(in: Self.health(lastSpeedTest: record(299))) == .lowResponsiveness)
+        #expect(NetworkCheck.finding(in: Self.health(lastSpeedTest: record(nil))) == nil)
+    }
+
+    /**
+     IPv6 はロス無く速いのに IPv4 だけ遅いときは、遅延が大きいより先に IPv4 の経路を指す（KDDI 系で IPv4 が 150 ms、IPv6 が 14 ms だった実例）。
+     IPv6 の無い回線（受信0）や、IPv6 も同じくらい遅いときは比べない
+     */
+    @Test func slowIPv4Route() {
+        #expect(NetworkCheck.finding(in: Self.health(internetPing: Self.ping(average: 150), internetIPv6Ping: Self.ping(average: 14))) == .slowIPv4Route)
+        #expect(NetworkCheck.finding(in: Self.health(internetPing: Self.ping(average: 60), internetIPv6Ping: Self.ping(average: 14))) == .slowIPv4Route)
+        // 50 ms 未満・2倍未満・差が 30 ms 未満はどれも IPv4 だけの問題とはしない
+        #expect(NetworkCheck.finding(in: Self.health(internetPing: Self.ping(average: 49), internetIPv6Ping: Self.ping(average: 10))) == nil)
+        #expect(NetworkCheck.finding(in: Self.health(internetPing: Self.ping(average: 90), internetIPv6Ping: Self.ping(average: 50))) == nil)
+        #expect(NetworkCheck.finding(in: Self.health(internetPing: Self.ping(average: 55), internetIPv6Ping: Self.ping(average: 27))) == nil)
+        #expect(NetworkCheck.finding(in: Self.health(internetPing: Self.ping(average: 150), internetIPv6Ping: Self.ping(received: 0, lossRate: 1, average: nil))) == .highLatency)
+        #expect(NetworkCheck.finding(in: Self.health(internetPing: Self.ping(average: 150), internetIPv6Ping: Self.ping(average: 120))) == .highLatency)
     }
 
     // MARK: - 優先順位と除外
@@ -102,6 +130,7 @@ struct NetworkCheckTests {
         let health = Self.health(
             routerPing: Self.ping(received: 0),
             internetPing: Self.ping(received: 0, lossRate: 1, average: nil),
+            internetIPv6Ping: nil,
             dnsLookup: .failed(reason: "Timed out"),
             internetAccess: .unreachable(reason: "Timed out"),
             wifi: Self.wifi(rssi: -90, noise: -95)
@@ -119,6 +148,7 @@ struct NetworkCheckTests {
         let unreachable = Self.health(
             routerPing: Self.ping(received: 0),
             internetPing: Self.ping(received: 0, lossRate: 1, average: nil),
+            internetIPv6Ping: nil,
             internetAccess: .unreachable(reason: "Timed out"),
             isTestingSpeed: true
         )
@@ -136,7 +166,7 @@ struct NetworkCheckTests {
 
     @Test func onlyConnectionFindingsAreConnectionFailures() {
         let connection: [Finding] = [.offline, .routerNotResponding(routerAddress: "192.168.1.1"), .internetUnreachable, .dnsNotResponding]
-        let others: [Finding] = [.captivePortal, .packetLoss, .highLatency, .weakWiFiSignal, .speedTestFailed(reason: "x")]
+        let others: [Finding] = [.captivePortal, .packetLoss, .highLatency, .weakWiFiSignal, .slowIPv4Route, .lowResponsiveness, .speedTestFailed(reason: "x")]
         #expect(connection.allSatisfy { $0.isConnectionFailure })
         #expect(connection.allSatisfy { $0.status.isFailed })
         #expect(!others.contains { $0.isConnectionFailure })
@@ -157,6 +187,9 @@ struct NetworkCheckTests {
             ("High latency", "遅延が大きくなっています"),
             ("Weak Wi-Fi signal", "Wi-Fi の電波が弱くなっています"),
             ("Speed test failed", "速度を計測できませんでした"),
+            ("IPv4 is slower than IPv6", "IPv4 が IPv6 より遅くなっています"),
+            ("The IPv4 route (such as PPPoE) may be congested", "IPv4 の経路（PPPoE など）が混んでいるかもしれません"),
+            ("Latency rises under load", "通信中に遅延が大きくなります"),
         ]
         for (resource, expected) in pairs {
             #expect(String(localized: resource, language: japanese) == expected)
@@ -189,6 +222,7 @@ struct NetworkCheckTests {
         routerAddress: String? = "192.168.1.1",
         routerPing: NetworkHealth.PingResult? = ping(),
         internetPing: NetworkHealth.PingResult? = ping(),
+        internetIPv6Ping: NetworkHealth.PingResult? = nil,
         dnsLookup: NetworkHealth.DNSLookup? = .resolved(milliseconds: 10),
         internetAccess: NetworkHealth.InternetAccess? = .reachable,
         wifi: NetworkHealth.WiFiInfo? = wifi(rssi: -50, noise: -95),
@@ -204,6 +238,7 @@ struct NetworkCheckTests {
             dnsServers: ["192.168.1.1"],
             routerPing: routerPing,
             internetPing: internetPing,
+            internetIPv6Ping: internetIPv6Ping,
             dnsLookup: dnsLookup,
             internetAccess: internetAccess,
             wifi: wifi,

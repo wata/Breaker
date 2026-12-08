@@ -13,6 +13,15 @@ enum NetworkCheck {
     static let weakSignalThresholdDecibelMilliwatts = -70
     /// RSSI と雑音の差がこれ未満だと、電波が強くても速度が落ちる
     static let lowSignalToNoiseThresholdDecibels = 20
+    /**
+     速度の計測中の応答性（RPM、1分あたりの往復回数）がこれ未満なら、使っている最中に遅延が膨らむ（Bufferbloat）とみなす。
+     300 RPM は往復 200 ms にあたり、通話や画面共有が途切れ始める目安
+     */
+    static let lowResponsivenessThreshold = 300.0
+    /// IPv4 の遅延がこれ以上で、IPv6 の `ipv4SlownessRatio` 倍以上かつ `ipv4SlownessMarginMilliseconds` 以上遅ければ、IPv4 の経路だけ遅いとみなす
+    static let ipv4SlowLatencyThresholdMilliseconds = 50.0
+    static let ipv4SlownessRatio = 2.0
+    static let ipv4SlownessMarginMilliseconds = 30.0
 
     /**
      見つけた問題。揺れ止め（続けて失敗したときだけ失敗にする）を呼び出し側でかけられるよう、
@@ -27,6 +36,10 @@ enum NetworkCheck {
         case packetLoss
         case highLatency
         case weakWiFiSignal
+        /// IPv6 は速いのに IPv4 だけ遅い。混んだ PPPoE の経路を通っていることが多い
+        case slowIPv4Route
+        /// 速度の計測中に遅延が膨らんだ
+        case lowResponsiveness
         case speedTestFailed(reason: String)
 
         /// つながらない失敗。一時的な取りこぼしで通知しないよう、呼び出し側が揺れ止めをかける対象
@@ -35,7 +48,7 @@ enum NetworkCheck {
             case .offline, .routerNotResponding, .internetUnreachable, .dnsNotResponding:
                 true
 
-            case .captivePortal, .packetLoss, .highLatency, .weakWiFiSignal, .speedTestFailed:
+            case .captivePortal, .packetLoss, .highLatency, .weakWiFiSignal, .slowIPv4Route, .lowResponsiveness, .speedTestFailed:
                 false
             }
         }
@@ -72,6 +85,15 @@ enum NetworkCheck {
 
             case .weakWiFiSignal:
                 .warning(reason: String(localized: "Weak Wi-Fi signal", comment: "Reason of the network item when the Wi-Fi signal is weak or noisy"))
+
+            case .slowIPv4Route:
+                .warning(
+                    reason: String(localized: "IPv4 is slower than IPv6", comment: "Reason of the network item when pings over IPv4 take much longer than over IPv6. A hint about the cause is shown separately"),
+                    note: String(localized: "The IPv4 route (such as PPPoE) may be congested", comment: "Hint after IPv4 is slower than IPv6")
+                )
+
+            case .lowResponsiveness:
+                .warning(reason: String(localized: "Latency rises under load", comment: "Reason of the network item when the speed test found the latency grows a lot while the line is busy (bufferbloat)"))
 
             case .speedTestFailed(let reason):
                 .warning(
@@ -134,6 +156,10 @@ enum NetworkCheck {
             if ping.lossRate >= packetLossThreshold {
                 return .packetLoss
             }
+            // 遅延が大きいときも、IPv4 だけの問題なら直し方（経路の切り替え）が違うので先に言う
+            if isIPv4Slow(ipv4: ping, ipv6: health.internetIPv6Ping) {
+                return .slowIPv4Route
+            }
             if
                 let average = ping.averageMilliseconds,
                 average > highLatencyThresholdMilliseconds
@@ -147,10 +173,31 @@ enum NetworkCheck {
         {
             return .weakWiFiSignal
         }
+        if
+            let responsiveness = health.lastSpeedTest?.speed?.responsiveness,
+            responsiveness < lowResponsivenessThreshold
+        {
+            return .lowResponsiveness
+        }
         if case .failed(let reason) = health.lastSpeedTest?.outcome {
             return .speedTestFailed(reason: reason)
         }
         return nil
+    }
+
+    /// IPv6 がロス無く届いているときだけ比べる。IPv6 の無い回線や、IPv6 も遅いときは IPv4 だけの問題ではない
+    static func isIPv4Slow(ipv4: NetworkHealth.PingResult, ipv6: NetworkHealth.PingResult?) -> Bool {
+        guard
+            let ipv4Average = ipv4.averageMilliseconds,
+            let ipv6,
+            ipv6.lossRate < packetLossThreshold,
+            let ipv6Average = ipv6.averageMilliseconds
+        else {
+            return false
+        }
+        return ipv4Average >= ipv4SlowLatencyThresholdMilliseconds
+            && ipv4Average >= ipv6Average * ipv4SlownessRatio
+            && ipv4Average - ipv6Average >= ipv4SlownessMarginMilliseconds
     }
 
     static func isWeak(rssi: Int) -> Bool {

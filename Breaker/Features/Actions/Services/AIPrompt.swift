@@ -2,7 +2,7 @@ import Foundation
 
 /**
  失敗した項目を AI に調べさせるプロンプト。ジョブ名・定義・ログを手で集めて貼る手間を省く。
- ネットワーク・負荷・ストレージは正常でも聞けるので、異常が無ければ問題の調査ではなく今の状態の見立てを頼む。
+ ネットワーク・負荷・ストレージ・ディスプレイは正常でも聞けるので、異常が無ければ問題の調査ではなく今の状態の見立てを頼む。
  本文は英語に固定してローカライズしない。AI は利用者の言語で答えるので、訳す必要がない
  */
 enum AIPrompt {
@@ -49,7 +49,7 @@ enum AIPrompt {
         case .cronJob(let job):
             script = job.scriptURL(fileManager: fileManager)
 
-        case .folderAction, .network, .systemLoad, .storage, .sourceFailure:
+        case .folderAction, .network, .systemLoad, .storage, .display, .sourceFailure:
             script = nil
         }
         guard let folder = script?.deletingLastPathComponent() else {
@@ -73,8 +73,11 @@ enum AIPrompt {
         }
     }
 
+    /// 依頼文の主語。診断の依頼文（`MacDiagnosis`）も同じ言い方で始める
+    static let appDescription = "Breaker, a macOS app that monitors launchd jobs, cron jobs, the network, CPU load, storage and external monitors,"
+
     private static func request(for item: MonitoredItem) -> String {
-        let app = "Breaker, a macOS app that monitors launchd jobs, cron jobs, the network, CPU load and storage,"
+        let app = appDescription
         if item.status.isAbnormal {
             return "\(app) reports a problem with the \(kindName(of: item)) below. Find the cause and suggest a fix."
         } else {
@@ -82,7 +85,8 @@ enum AIPrompt {
         }
     }
 
-    private static func kindName(of item: MonitoredItem) -> String {
+    /// 診断の依頼文（`MacDiagnosis`）でも、種類を英語で呼ぶのに使う
+    static func kindName(of item: MonitoredItem) -> String {
         switch item.kind {
         case .launchdJob:
             "launchd job"
@@ -101,11 +105,14 @@ enum AIPrompt {
 
         case .storage:
             "storage check"
+
+        case .display:
+            "external monitor check"
         }
     }
 
     /// 状態の理由と補足は画面と同じ言葉（利用者の言語）のまま渡す。AI には訳さなくても伝わる
-    private static func details(of item: MonitoredItem, home: URL, fileManager: FileManager) -> [String] {
+    static func details(of item: MonitoredItem, home: URL, fileManager: FileManager) -> [String] {
         var lines = ["Name: \(item.name)"]
         if let reason = item.status.reason {
             lines.append("Status: \(reason)")
@@ -146,6 +153,9 @@ enum AIPrompt {
         case .storage(let usage):
             lines += storageDetails(of: usage)
 
+        case .display(let setup):
+            lines += displayDetails(of: setup)
+
         case .folderAction, .sourceFailure:
             break
         }
@@ -153,7 +163,7 @@ enum AIPrompt {
     }
 
     /// 値の書式は画面と同じものを使い、言語だけ本文に合わせて英語にする
-    private static let english = Locale(identifier: "en_US")
+    static let english = Locale(identifier: "en_US")
 
     private static func networkDetails(of health: NetworkHealth) -> [String] {
         var lines = [
@@ -161,7 +171,9 @@ enum AIPrompt {
             "Router: \(health.routerAddress ?? "unknown")",
             "DNS servers: \(health.dnsServers.isEmpty ? "none" : health.dnsServers.joined(separator: ", "))",
         ]
-        for ping in [health.routerPing, health.internetPing].compactMap({ $0 }) {
+        // IPv6 の無い回線で「IPv6 に届かない」を障害と読ませないよう、画面と同じく届いたときだけ載せる
+        let ipv6Ping = health.internetIPv6Ping.flatMap { $0.receivedCount > 0 ? $0 : nil }
+        for ping in [health.routerPing, health.internetPing, ipv6Ping].compactMap({ $0 }) {
             let average = ping.averageMilliseconds.map { NetworkHealth.latencyText(milliseconds: $0, locale: english) } ?? "no reply"
             lines.append("Ping \(ping.destination): \(average), \(NetworkHealth.packetLossText(ping.lossRate, locale: english))")
         }
@@ -176,7 +188,8 @@ enum AIPrompt {
             lines.append("Wi-Fi: signal \(NetworkHealth.powerText(decibelMilliwatts: wifi.rssi, locale: english)), noise \(NetworkHealth.powerText(decibelMilliwatts: wifi.noise, locale: english)), channel \(wifi.channelText(locale: english)), \(details), transmit rate \(NetworkHealth.speedText(megabitsPerSecond: wifi.transmitRate, locale: english))")
         }
         if let speed = health.lastSpeedTest?.speed {
-            lines.append("Last speed test: down \(NetworkHealth.speedText(bitsPerSecond: speed.downloadBitsPerSecond, locale: english)), up \(NetworkHealth.speedText(bitsPerSecond: speed.uploadBitsPerSecond, locale: english))")
+            let responsiveness = speed.responsiveness.map { ", responsiveness under load \(NetworkHealth.responsivenessText($0, locale: english))" } ?? ""
+            lines.append("Last speed test: down \(NetworkHealth.speedText(bitsPerSecond: speed.downloadBitsPerSecond, locale: english)), up \(NetworkHealth.speedText(bitsPerSecond: speed.uploadBitsPerSecond, locale: english))\(responsiveness)")
         }
         return lines
     }
@@ -188,15 +201,36 @@ enum AIPrompt {
             "Load average (1 min): \(load.loadAverage.formatted(.number.precision(.fractionLength(1)).locale(english)))",
             "Thermal state: \(load.thermalState)",
             "Memory pressure: \(load.memoryPressure)",
-            "Top processes, grouped by app (100% = one core):",
+            "Memory installed: \(SystemLoad.memoryText(load.memory.physicalBytes, locale: english))",
+            "Swap used: \(SystemLoad.memoryText(load.memory.swapUsedBytes, locale: english)) of \(SystemLoad.memoryText(load.memory.swapTotalBytes, locale: english)) allocated",
         ]
+        if
+            let lastJetsamDate = load.memory.lastJetsamDate,
+            LoadCheck.hasRecentJetsam(load.memory, now: load.checkDate)
+        {
+            lines.append("macOS last terminated processes for lack of memory (JetsamEvent): \(lastJetsamDate.formatted(.iso8601))")
+        }
+        lines.append("Top processes by CPU, grouped by app (100% = one core):")
         lines += load.consumers.prefix(SystemLoad.listedConsumerCount).map { consumer in
             "  \(consumer.name): \(SystemLoad.percentText(consumer.cpuPercent, locale: english))\(consumer.bundlePath.map { " (\($0))" } ?? "")"
+        }
+        if !load.memoryConsumers.isEmpty {
+            lines.append("Top processes by memory, grouped by app (resident size, oldest start):")
+            lines += load.topMemoryConsumers.map { consumer in
+                let start = consumer.startDate.map { ", running since \($0.formatted(.iso8601))" } ?? ""
+                return "  \(consumer.name): \(SystemLoad.memoryText(consumer.residentBytes, locale: english))\(start)\(consumer.bundlePath.map { " (\($0))" } ?? "")"
+            }
         }
         if let since = load.culprit.flatMap({ LoadCheck.sinceDate(of: $0, in: load.history) }) {
             lines.append("High usage started: \(since.formatted(.iso8601))")
         }
         return lines
+    }
+
+    private static func displayDetails(of setup: DisplaySetup) -> [String] {
+        setup.monitors.map { monitor in
+            "Monitor \(monitor.name): \(DisplaySetup.refreshRateText(monitor.refreshRate, locale: english)) now, up to \(DisplaySetup.refreshRateText(monitor.maximumRefreshRate, locale: english)) with this connection, looks like \(monitor.sizeText(locale: english))"
+        }
     }
 
     private static func storageDetails(of usage: StorageUsage) -> [String] {
@@ -222,7 +256,7 @@ enum AIPrompt {
         case .cronJob(let job):
             job.logFiles
 
-        case .folderAction, .network, .systemLoad, .storage, .sourceFailure:
+        case .folderAction, .network, .systemLoad, .storage, .display, .sourceFailure:
             []
         }
     }

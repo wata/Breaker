@@ -85,6 +85,20 @@ extension BreakerApp {
                 .disabled(storageScanScheduler?.isScanning ?? true || item?.storageUsage == nil)
             }
             .disabled(appModel?.actingItemID != nil)
+
+            Divider()
+
+            /**
+             選んでいる項目に関係なく Mac 全体を見るので、項目の操作中でも押せるようにする。
+             メニューを閉じた後は見えないので、作っている間はサイドバーの下端の帯に出し、終わったら項目のコピーと同じく読み上げる
+             */
+            Button("Copy Mac Diagnosis Prompt for AI", systemImage: ItemAction.copyPromptSystemImage) {
+                Task {
+                    await appModel?.copyDiagnosis()
+                    AccessibilityNotification.Announcement(String(localized: "Copied", comment: "VoiceOver announcement after the prompt for AI is copied to the clipboard")).post()
+                }
+            }
+            .disabled(appModel?.isDiagnosing ?? true)
         }
 
         private func request(_ action: ItemAction, on item: MonitoredItem?) {

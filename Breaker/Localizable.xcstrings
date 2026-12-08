@@ -302,6 +302,16 @@
         }
       }
     },
+    "A cable or adapter that can't carry 60 Hz, such as DisplayPort to HDMI, often causes this. Connecting with a DisplayPort or USB-C cable usually brings back 60 Hz." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 Hz を通せないケーブルや変換アダプタ（DisplayPort から HDMI への変換など）が原因のことがよくあります。DisplayPort か USB-C のケーブルでつなぐと、たいてい 60 Hz に戻ります。"
+          }
+        }
+      }
+    },
     "Add at least one time." : {
       "localizations" : {
         "en" : {
@@ -441,6 +451,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ログイン時に開くには、ログイン項目で Breaker を許可してください。"
+          }
+        }
+      }
+    },
+    "Apps were closed to free memory" : {
+      "comment" : "Reason of the system load item when macOS recently terminated processes because memory ran out (a Jetsam event)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモリ不足でアプリが終了されました"
           }
         }
       }
@@ -933,6 +954,16 @@
         }
       }
     },
+    "Copy Mac Diagnosis Prompt for AI" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac の診断を AI に聞くプロンプトをコピー"
+          }
+        }
+      }
+    },
     "Copy Prompt for AI" : {
       "comment" : "Action that copies a prompt asking an AI assistant to investigate why the selected item fails",
       "localizations" : {
@@ -1309,6 +1340,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無効"
+          }
+        }
+      }
+    },
+    "Display runs at a low refresh rate" : {
+      "comment" : "Reason of the display item when an external display runs below 50 Hz although a 60 Hz mode is available. The monitor names are shown separately",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスプレイのリフレッシュレートが低くなっています"
+          }
+        }
+      }
+    },
+    "Displays" : {
+      "comment" : "The external monitor check: the sidebar section title, and the kind shown before the reason in the sidebar's Needs Attention section",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスプレイ"
           }
         }
       }
@@ -1776,7 +1829,7 @@
       }
     },
     "Every Hour" : {
-      "comment" : "Choice of how often to measure internet speed automatically",
+      "comment" : "Choice of how often to measure internet speed automatically\nHour option in the schedule editor that runs every hour at the chosen minute",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1863,6 +1916,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "終了コード %d"
+          }
+        }
+      }
+    },
+    "External Display" : {
+      "comment" : "Name of a monitor whose name macOS doesn't provide",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外部ディスプレイ"
           }
         }
       }
@@ -2269,7 +2333,7 @@
       }
     },
     "Interval" : {
-      "comment" : "Schedule editor mode that runs at a fixed interval",
+      "comment" : "Kind of launchd job that runs every N seconds (StartInterval)\nSchedule editor mode that runs at a fixed interval",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2284,6 +2348,23 @@
           }
         }
       }
+    },
+    "IPv4" : {
+      "shouldTranslate" : false
+    },
+    "IPv4 is slower than IPv6" : {
+      "comment" : "Reason of the network item when pings over IPv4 take much longer than over IPv6. A hint about the cause is shown separately",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 が IPv6 より遅くなっています"
+          }
+        }
+      }
+    },
+    "IPv6" : {
+      "shouldTranslate" : false
     },
     "it may not be mounted" : {
       "comment" : "Note in parentheses after Folder not found",
@@ -2380,6 +2461,16 @@
         }
       }
     },
+    "Last Closed to Free Memory" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモリ不足でアプリが終了した時刻"
+          }
+        }
+      }
+    },
     "Last Test" : {
       "comment" : "Row label in the network detail: result of the last speed test",
       "localizations" : {
@@ -2407,6 +2498,16 @@
         }
       }
     },
+    "Latency" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遅延"
+          }
+        }
+      }
+    },
     "Latency %@" : {
       "comment" : "Sidebar: average ping time to the internet after the download speed, e.g. Latency 13 ms",
       "localizations" : {
@@ -2414,6 +2515,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "遅延 %@"
+          }
+        }
+      }
+    },
+    "Latency rises under load" : {
+      "comment" : "Reason of the network item when the speed test found the latency grows a lot while the line is busy (bufferbloat)",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通信中に遅延が大きくなります"
           }
         }
       }
@@ -2462,6 +2574,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "launchd ジョブ"
+          }
+        }
+      }
+    },
+    "Left over from a removed app" : {
+      "comment" : "Reason of a launchd job installed by an app, whose program no longer exists. The missing path is shown separately",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除したアプリの残骸です"
           }
         }
       }
@@ -2632,6 +2755,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "計測中…"
+          }
+        }
+      }
+    },
+    "Memory installed: %@" : {
+      "comment" : "Note under the swap used, e.g. Memory installed: 32 GB",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搭載メモリ: %@"
           }
         }
       }
@@ -3115,7 +3249,7 @@
       }
     },
     "Normal" : {
-      "comment" : "Thermal state or memory pressure of the Mac: nothing to worry about",
+      "comment" : "Memory pressure of the Mac: enough memory\nThermal state of the Mac: not throttled",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3429,6 +3563,17 @@
         }
       }
     },
+    "Open since %@" : {
+      "comment" : "When the app (or the oldest of its processes) was started, e.g. Open since Fri 9:30",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ から起動中"
+          }
+        }
+      }
+    },
     "Open Standard Error Log" : {
       "localizations" : {
         "en" : {
@@ -3524,6 +3669,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pnpm のストア"
+          }
+        }
+      }
+    },
+    "Preparing Mac Diagnosis…" : {
+      "comment" : "Sidebar footer while the Mac diagnosis prompt for AI is being prepared before it is copied",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac の診断を準備中…"
           }
         }
       }
@@ -4570,6 +4726,27 @@
         }
       }
     },
+    "Swap is filling up" : {
+      "comment" : "Reason of the system load item when the swap used on disk has grown to half of the physical memory or more",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スワップが増えています"
+          }
+        }
+      }
+    },
+    "Swap Used" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スワップ使用量"
+          }
+        }
+      }
+    },
     "System Agent" : {
       "localizations" : {
         "en" : {
@@ -4680,6 +4857,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "操作に失敗しました"
+          }
+        }
+      }
+    },
+    "The IPv4 route (such as PPPoE) may be congested" : {
+      "comment" : "Hint after IPv4 is slower than IPv6",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 の経路（PPPoE など）が混んでいるかもしれません"
           }
         }
       }
@@ -4940,6 +5128,17 @@
         }
       }
     },
+    "Up to %@" : {
+      "comment" : "The highest refresh rate available with the current connection, under the current one, e.g. Up to 60 Hz",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大 %@"
+          }
+        }
+      }
+    },
     "Updated %@" : {
       "localizations" : {
         "en" : {
@@ -5088,6 +5287,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CPU を使っているアプリ"
+          }
+        }
+      }
+    },
+    "Using the Memory" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモリを使っているアプリ"
           }
         }
       }

@@ -365,6 +365,7 @@ struct SpeedTestSchedulerTests {
             dnsServers: [],
             routerPing: nil,
             internetPing: nil,
+            internetIPv6Ping: nil,
             dnsLookup: nil,
             internetAccess: nil,
             wifi: nil,

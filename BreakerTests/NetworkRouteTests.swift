@@ -121,6 +121,7 @@ struct NetworkRouteTests {
             internetPing: internetReplies
                 ? .init(destination: "1.1.1.1", receivedCount: 10, lossRate: 0, averageMilliseconds: 12.8)
                 : .init(destination: "1.1.1.1", receivedCount: 0, lossRate: 1, averageMilliseconds: nil),
+            internetIPv6Ping: nil,
             dnsLookup: dnsLookup,
             internetAccess: internetAccess,
             wifi: nil,

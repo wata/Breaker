@@ -44,7 +44,8 @@ struct SidebarView: View {
         .safeAreaBar(edge: .bottom, spacing: 0) {
             Footer(
                 lastRefreshDate: appModel.lastRefreshDate,
-                isRefreshing: appModel.isRefreshing
+                isRefreshing: appModel.isRefreshing,
+                isDiagnosing: appModel.isDiagnosing
             ) {
                 Task {
                     await appModel.refresh()

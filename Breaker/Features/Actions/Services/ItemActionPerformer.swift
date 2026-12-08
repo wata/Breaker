@@ -37,17 +37,26 @@ struct ItemActionPerformer {
     private let workspace: any WorkspaceOpening
     private let pasteboard: any PasteboardWriting
     private let fileManager: FileManager
+    /// テストで system_profiler を走らせたり実機のクラッシュ報告を読んだりしないよう、差し替えられるようにする
+    private let readMacFacts: @Sendable () async -> MacDiagnosis.Facts
 
     init(
         jobActions: JobActions = JobActions(),
         workspace: any WorkspaceOpening = NSWorkspace.shared,
         pasteboard: any PasteboardWriting = NSPasteboard.general,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        readMacFacts: @escaping @Sendable () async -> MacDiagnosis.Facts = { await MacDiagnosis.readFacts() }
     ) {
         self.jobActions = jobActions
         self.workspace = workspace
         self.pasteboard = pasteboard
         self.fileManager = fileManager
+        self.readMacFacts = readMacFacts
+    }
+
+    /// 項目に結びつかない操作なので `ItemAction` には入れず、メニューバーから直接呼ぶ
+    func copyDiagnosis(of items: [MonitoredItem]) async {
+        pasteboard.write(MacDiagnosis.make(items: items, facts: await readMacFacts(), fileManager: fileManager))
     }
 
     func perform(_ operation: ItemAction.Operation) async throws {

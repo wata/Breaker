@@ -69,6 +69,9 @@ struct ItemDetailView: View {
             case .storage(let usage):
                 StorageSections(usage: usage, scheduler: storageScanScheduler, isLocked: isLocked, perform: perform)
 
+            case .display(let setup):
+                DisplaySections(setup: setup, status: item.status)
+
             case .sourceFailure:
                 // 理由はヘッダーに出ている。検出し直すにはサイドバーの更新（⌘R）を使う
                 EmptyView()

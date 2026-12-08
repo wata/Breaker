@@ -21,19 +21,23 @@ struct LaunchAgentSource: ItemSource {
     private let runHistory: RunHistory
     /// 起動から間もない Mac でもテストの結果が変わらないよう、起動時刻は差し替えられるようにする
     private let bootTime: @Sendable () -> Date?
+    /// 残骸の判定で、起動するファイルがあるか。テストで実在しないアプリのパスを書いても残骸にならないよう差し替えられるようにする
+    private let fileExists: @Sendable (String) -> Bool
 
     init(
         launchctl: LaunchctlService = LaunchctlService(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         rootDirectory: URL = URL(filePath: "/", directoryHint: .isDirectory),
         runHistory: RunHistory = RunHistory(defaults: .standard),
-        bootTime: @escaping @Sendable () -> Date? = BootTime.current
+        bootTime: @escaping @Sendable () -> Date? = BootTime.current,
+        fileExists: @escaping @Sendable (String) -> Bool = LaunchAgentSource.mayExist
     ) {
         self.launchctl = launchctl
         self.homeDirectory = homeDirectory
         self.rootDirectory = rootDirectory
         self.runHistory = runHistory
         self.bootTime = bootTime
+        self.fileExists = fileExists
     }
 
     func items() async throws -> [MonitoredItem] {
@@ -122,6 +126,7 @@ struct LaunchAgentSource: ItemSource {
         let program = plist["Program"] as? String
         let programArguments = plist["ProgramArguments"] as? [String] ?? []
         let script = Self.userScript(program: program, programArguments: programArguments, home: homeDirectory)
+        let isHomeJob = origin.isManageable && Self.isHomeJob(program: program, programArguments: programArguments, home: homeDirectory)
         let standardOutPath = (plist["StandardOutPath"] as? String)?.expandingTilde(home: homeDirectory)
         let standardErrorPath = (plist["StandardErrorPath"] as? String)?.expandingTilde(home: homeDirectory)
         return Job(
@@ -129,7 +134,8 @@ struct LaunchAgentSource: ItemSource {
             origin: origin,
             plistURL: url,
             isDisabledFile: url.lastPathComponent.hasSuffix(Self.disabledSuffix),
-            isHomeJob: origin.isManageable && Self.isHomeJob(program: program, programArguments: programArguments, home: homeDirectory),
+            isHomeJob: isHomeJob,
+            leftoverExecutable: isHomeJob ? nil : Self.missingExecutable(program: program, programArguments: programArguments, home: homeDirectory, fileExists: fileExists),
             programArguments: programArguments.isEmpty ? [program].compactMap { $0 } : programArguments,
             schedule: Schedule(plist: plist),
             standardOutPath: standardOutPath,
@@ -165,7 +171,7 @@ struct LaunchAgentSource: ItemSource {
         let logModificationDate = LogReader.lastModificationDate(of: [job.standardOutPath, job.standardErrorPath].compactMap { $0 })
         var lastRun = logModificationDate
         let service: LaunchdServiceInfo?
-        let status: ItemStatus
+        var status: ItemStatus
         do {
             service = try await launchctl.print(label: job.label, in: Self.domain(of: job.origin))
             let record = await runHistory.observe(key: key, runs: service?.runs, logSizes: LogReader.sizes(of: job.logPaths), now: now)
@@ -192,6 +198,10 @@ struct LaunchAgentSource: ItemSource {
         } catch {
             service = nil
             status = isChecked ? .warning(reason: error.localizedDescription) : .unknown(reason: String(localized: "Can't read status"), note: error.localizedDescription)
+        }
+        // 起動するものが無ければ、launchd の状態に依らず二度と動かない。アプリを消した後に残ったものなので、何が残っているかを言う
+        if let leftoverExecutable = job.leftoverExecutable {
+            status = Self.leftoverStatus(executable: leftoverExecutable, home: homeDirectory)
         }
         let detail = MonitoredItem.LaunchdJob(
             label: job.label,
@@ -246,6 +256,8 @@ extension LaunchAgentSource {
         let plistURL: URL
         let isDisabledFile: Bool
         let isHomeJob: Bool
+        /// アプリが入れたジョブで、起動するファイルが無いときのそのパス。ホームのジョブは静的チェック（`requirements`）で見る
+        let leftoverExecutable: String?
         let programArguments: [String]
         let schedule: Schedule
         let standardOutPath: String?
@@ -372,6 +384,45 @@ extension LaunchAgentSource {
             return HealthCheck.logErrorStatus(logError)
         }
         return .ok
+    }
+
+    /**
+     起動するもの（Program、なければ ProgramArguments の先頭）が絶対パスで、そこに何も無ければそのパス。
+     PATH を引く名前だけの指定は、launchd がどこから探すか決まらないので見ない。`/Volumes` の中は、つないでいない外部ディスクのことがあるので見ない
+     */
+    static func missingExecutable(
+        program: String?,
+        programArguments: [String],
+        home: URL,
+        fileExists: (String) -> Bool
+    ) -> String? {
+        (program ?? programArguments.first)
+            .map { $0.expandingTilde(home: home) }
+            .flatMap { path in
+                path.hasPrefix("/") && !path.hasPrefix("/Volumes/") && !fileExists(path) ? path : nil
+            }
+    }
+
+    /**
+     無いと言い切れるとき（ENOENT）だけ false。`FileManager.fileExists` は root しか入れないフォルダの中（EACCES）でも false を返し、
+     業者のヘルパーを残骸と誤って言ってしまう
+     */
+    static func mayExist(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 || errno != ENOENT
+    }
+
+    /**
+     アプリを消した後に残った定義。アプリが入れたジョブは通知しない方針（`isHomeJob`）なので、要確認でも一覧の色だけで見せる。
+     利用者が自分で消すか決められるよう、無いパスを補足に出す
+     */
+    static func leftoverStatus(executable: String, home: URL) -> ItemStatus {
+        .warning(reason: leftoverReason, note: executable.abbreviatingTilde(home: home))
+    }
+
+    /// 診断の依頼文で残骸のジョブを集めるのに、この理由かどうかで見分ける
+    static var leftoverReason: String {
+        String(localized: "Left over from a removed app", comment: "Reason of a launchd job installed by an app, whose program no longer exists. The missing path is shown separately")
     }
 
     /// フォルダアクションの無効と同じ語

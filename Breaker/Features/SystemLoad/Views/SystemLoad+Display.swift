@@ -7,6 +7,14 @@ extension SystemLoad {
         (percent / 100).formatted(.percent.precision(.fractionLength(0)).locale(locale))
     }
 
+    /**
+     メモリの量（`16 GB`）。ストレージと同じ 1000 単位では 16 GiB の Mac が「17.18 GB」になり、
+     買ったときの容量と違って見えるので、macOS のメモリの表記と同じ 1024 単位で書く
+     */
+    static func memoryText(_ bytes: Int64, locale: Locale = .current) -> String {
+        bytes.formatted(.byteCount(style: .memory).locale(locale))
+    }
+
     /// サイドバーの行の2行目（`CPU 42% · Xcode`）。いちばん使っているアプリを添えて、何が重いかを行だけで読めるようにする
     func summary(locale: Locale = .current) -> String {
         let cpu = String(

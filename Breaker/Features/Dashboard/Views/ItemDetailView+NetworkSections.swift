@@ -21,9 +21,11 @@ extension ItemDetailView {
 
             /**
              異常なときの前回の速度は今の回線を表さず、大きな数字が原因より先に目に入ってしまうので、値は残したまま退かせる。
-             計測の失敗が原因なら、速度の節が原因なので退かせない
+             計測の失敗や応答性の低さが原因なら、速度の節が原因なので退かせない
              */
-            let isStale = status.isAbnormal && cause.speedTestStatus == nil
+            let isStale = status.isAbnormal
+                && cause.speedTestStatus == nil
+                && cause.highlight(for: [.lowResponsiveness]) == nil
 
             SpeedSection(scheduler: speedTestScheduler, cause: cause, isStale: isStale)
 
@@ -44,6 +46,11 @@ extension ItemDetailView {
                 ConnectionSection(health: health, cause: cause)
 
                 PacketLossSection(routerPing: health.routerPing, internetPing: health.internetPing, cause: cause)
+
+                // IPv6 の届かない回線では比べる相手が無いので出さない
+                if (health.internetIPv6Ping?.receivedCount ?? 0) > 0 {
+                    LatencySection(ipv4: health.internetPing, ipv6: health.internetIPv6Ping, cause: cause)
+                }
             }
         }
     }
@@ -159,6 +166,31 @@ extension ItemDetailView {
     }
 
     /**
+     IPv4 と IPv6 の外部への遅延を並べる。IPv4 だけ遅い回線（PPPoE を通る IPv4 など）は、経路図の遅延だけでは IPv6 との違いが見えない。
+     宛先はパケットロスの行に出ているうえ、IPv6 のアドレスは長くて比べる邪魔になるので、ラベルには書かない
+     */
+    struct LatencySection: View {
+        let ipv4: NetworkHealth.PingResult?
+        let ipv6: NetworkHealth.PingResult?
+        let cause: Cause
+
+        var body: some View {
+            Section("Latency") {
+                MetricRow(
+                    title: "IPv4",
+                    value: ipv4?.averageMilliseconds.map { NetworkHealth.latencyText(milliseconds: $0) } ?? NetworkHealth.placeholder,
+                    highlight: cause.highlight(for: [.slowIPv4Route])
+                )
+
+                MetricRow(
+                    title: "IPv6",
+                    value: ipv6?.averageMilliseconds.map { NetworkHealth.latencyText(milliseconds: $0) } ?? NetworkHealth.placeholder
+                )
+            }
+        }
+    }
+
+    /**
      速度はスケジューラの値を直接見る。項目の `NetworkHealth.lastSpeedTest` は次のチェックまで古いままなので、
      計測を終えた直後や計測中の表示がずれる。
      計測を始める「今すぐ計測」は、ほかの項目の「今すぐ実行」と同じくツールバーに置く（`MeasureButton`）。ここでは計測中であることだけを出す
@@ -183,7 +215,11 @@ extension ItemDetailView {
                         .padding(.vertical, Spacing.micro)
 
                         if let responsiveness = speed.responsiveness {
-                            MetricRow(title: "Responsiveness", value: NetworkHealth.responsivenessText(responsiveness))
+                            MetricRow(
+                                title: "Responsiveness",
+                                value: NetworkHealth.responsivenessText(responsiveness),
+                                highlight: cause.highlight(for: [.lowResponsiveness])
+                            )
                         }
 
                     case .failed(let reason):

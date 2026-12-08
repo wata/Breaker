@@ -43,6 +43,13 @@ struct LocalizationTests {
         #expect(Self.ja(LocalizedStringResource("hour", comment: "Unit after the interval number field in the schedule editor when the number is 1")) == "時間ごと")
         #expect(Self.ja(LocalizedStringResource("minute", comment: "Unit after the interval number field in the schedule editor when the number is 1")) == "分ごと")
         #expect(Self.ja("\("ユーザーエージェント") · \("終了コード 1")") == "ユーザーエージェント · 終了コード 1")
+        // Mac のヘルスチェックで足した理由（2026-12-08）
+        #expect(Self.ja("Swap is filling up") == "スワップが増えています")
+        #expect(Self.ja("Apps were closed to free memory") == "メモリ不足でアプリが終了されました")
+        #expect(Self.ja("Left over from a removed app") == "削除したアプリの残骸です")
+        #expect(Self.ja("Display runs at a low refresh rate") == "ディスプレイのリフレッシュレートが低くなっています")
+        #expect(Self.ja("Displays") == "ディスプレイ")
+        #expect(Self.ja("Memory installed: \("32 GB")") == "搭載メモリ: 32 GB")
     }
 
     /// 前回・次回の日時はロケールの書式に従う。日本語は英語ベースにする前と同じ「10/31(土) 3:30」

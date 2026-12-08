@@ -86,7 +86,8 @@ struct NetworkSourceTests {
 
     /// 接続系でない問題（遅延など）は揺れ止めをかけず、そのまま出す
     @Test func nonConnectionFindingIsShownImmediately() async throws {
-        let pinger = StubPinger { host in Self.ping(host, average: NetworkSource.internetPingDestinations.contains(host) ? 300 : 2) }
+        // IPv6 も同じく遅くして、IPv4 だけの問題（`slowIPv4Route`）にしない
+        let pinger = StubPinger { host in Self.ping(host, average: host == "192.168.1.1" ? 2 : 300) }
         #expect(try await Self.source(pinger: pinger).onlyItem().status == .warning(reason: "High latency"))
     }
 
@@ -150,7 +151,7 @@ struct NetworkSourceTests {
         let pinger = StubPinger()
         let gateway = GatewayInfo(routerAddress: nil, dnsServers: [])
         let item = try await Self.source(gateway: gateway, pinger: pinger).onlyItem()
-        #expect(pinger.hosts == NetworkSource.internetPingDestinations.sorted())
+        #expect(pinger.hosts == (NetworkSource.internetPingDestinations + [NetworkSource.internetIPv6PingDestination]).sorted())
         guard case .network(let health) = item.detail else {
             Issue.record("詳細がネットワークではない")
             return

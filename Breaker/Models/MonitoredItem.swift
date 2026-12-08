@@ -7,6 +7,8 @@ struct MonitoredItem: Identifiable, Hashable, Sendable {
         /// ネットワークと同じく自動化ではないが、負荷やディスクの不足はほかの項目も巻き込んで壊すので、ネットワークの次に置く
         case systemLoad
         case storage
+        /// 外部モニター。壊れるのは自動化ではなく接続だが、ネットワークなどと同じく今の状態を見るものなので、その並びの最後に置く
+        case display
         case launchdJob
         case cronJob
         case folderAction
@@ -19,6 +21,7 @@ struct MonitoredItem: Identifiable, Hashable, Sendable {
         case network(NetworkHealth)
         case systemLoad(SystemLoad)
         case storage(StorageUsage)
+        case display(DisplaySetup)
         /// その種類の検出自体が失敗した（osascript が拒否された等）。他の種類の表示は続ける
         case sourceFailure(Kind)
     }
@@ -117,7 +120,7 @@ struct MonitoredItem: Identifiable, Hashable, Sendable {
         case .launchdJob(let job):
             job.isHomeJob
 
-        case .cronJob, .folderAction, .network, .systemLoad, .storage, .sourceFailure:
+        case .cronJob, .folderAction, .network, .systemLoad, .storage, .display, .sourceFailure:
             true
         }
     }
@@ -125,12 +128,18 @@ struct MonitoredItem: Identifiable, Hashable, Sendable {
     /**
      通知・Dock バッジ・異常の件数に数える異常。ホームのジョブ以外の launchd ジョブは利用者が直すものではないので、一覧の色だけで見せる。
      ネットワークの要確認（遅延・ロス・Wi-Fi が弱い・計測の失敗・ログイン画面）は回線や場所しだいで出入りし、そのたびに知らせると煩いので、
-     つながらない失敗だけを数える。負荷とストレージの要確認は、続いている負荷・減った空きのように放っておくと直らないものだけなので数える
+     つながらない失敗だけを数える。負荷とストレージの要確認は、続いている負荷・減った空きのように放っておくと直らないものだけなので数える。
+     ディスプレイの要確認（低いリフレッシュレート）は、わざとそうしている人もいてケーブルを替えるまで消えないので、一覧の色だけで見せる（利用者の判断）
      */
     var isReportedAbnormal: Bool {
-        if case .network = detail {
+        switch detail {
+        case .network:
             status.isFailed
-        } else {
+
+        case .display:
+            false
+
+        case .launchdJob, .cronJob, .folderAction, .systemLoad, .storage, .sourceFailure:
             status.isAbnormal && isHomeItem
         }
     }
@@ -156,6 +165,9 @@ extension MonitoredItem.Detail {
 
         case .storage:
             .storage
+
+        case .display:
+            .display
 
         case .sourceFailure(let kind):
             kind
@@ -202,6 +214,9 @@ extension MonitoredItem.Kind {
 
         case .storage:
             Self.storageTitle
+
+        case .display:
+            Self.displayTitle
         }
     }
 
@@ -225,6 +240,9 @@ extension MonitoredItem.Kind {
 
         case .storage:
             Self.storageTitle
+
+        case .display:
+            Self.displayTitle
         }
     }
 
@@ -235,6 +253,10 @@ extension MonitoredItem.Kind {
 
     private static var systemLoadTitle: String {
         String(localized: "System Load", comment: "The CPU, heat and memory check: the sidebar section title, and the kind shown before the reason in the sidebar's Needs Attention section")
+    }
+
+    private static var displayTitle: String {
+        String(localized: "Displays", comment: "The external monitor check: the sidebar section title, and the kind shown before the reason in the sidebar's Needs Attention section")
     }
 
     private static var storageTitle: String {
@@ -249,7 +271,7 @@ extension MonitoredItem {
         case .launchdJob, .cronJob, .folderAction:
             true
 
-        case .network, .systemLoad, .storage, .sourceFailure:
+        case .network, .systemLoad, .storage, .display, .sourceFailure:
             false
         }
     }

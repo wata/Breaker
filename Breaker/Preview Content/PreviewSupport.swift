@@ -112,6 +112,7 @@ extension MonitoredItem {
         sampleNetwork,
         sampleSystemLoad,
         sampleStorage,
+        sampleDisplay,
     ]
 
     /// Wi-Fi で、どのチェックも正常なネットワーク。判定は実際の判定表に通して決める
@@ -125,6 +126,7 @@ extension MonitoredItem {
             dnsServers: ["192.168.1.1"],
             routerPing: .init(destination: "192.168.1.1", receivedCount: 10, lossRate: 0, averageMilliseconds: 3.4),
             internetPing: .init(destination: NetworkSource.internetPingDestinations[0], receivedCount: 10, lossRate: 0, averageMilliseconds: 12.8),
+            internetIPv6Ping: .init(destination: NetworkSource.internetIPv6PingDestination, receivedCount: 10, lossRate: 0, averageMilliseconds: 11.9),
             dnsLookup: .resolved(milliseconds: 18),
             internetAccess: .reachable,
             wifi: .init(
@@ -480,6 +482,7 @@ extension MonitoredItem {
             dnsServers: ["192.168.1.1", "1.1.1.1"],
             routerPing: .init(destination: "192.168.1.1", receivedCount: 0, lossRate: 1, averageMilliseconds: nil),
             internetPing: .init(destination: NetworkSource.internetPingDestinations[0], receivedCount: 8, lossRate: 0.2, averageMilliseconds: 48.6),
+            internetIPv6Ping: nil,
             dnsLookup: .resolved(milliseconds: 24),
             internetAccess: .reachable,
             wifi: .init(
@@ -510,6 +513,7 @@ extension MonitoredItem {
             dnsServers: [],
             routerPing: nil,
             internetPing: nil,
+            internetIPv6Ping: nil,
             dnsLookup: nil,
             internetAccess: nil,
             wifi: nil,
@@ -581,7 +585,9 @@ extension MonitoredItem {
             loadAverage: 3.2,
             thermalState: .nominal,
             memoryPressure: .normal,
+            memory: SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 2 << 30, swapTotalBytes: 3 << 30, lastJetsamDate: nil),
             consumers: consumers,
+            memoryConsumers: [],
             history: history
         )
         return MonitoredItem(key: "load", name: Kind.systemLoad.title, status: LoadCheck.finding(in: load, now: now)?.status ?? .ok, detail: .systemLoad(load))
@@ -591,6 +597,15 @@ extension MonitoredItem {
     static let sampleStorage: MonitoredItem = {
         let usage = StorageUsage(capacityBytes: 994_000_000_000, availableBytes: 82_000_000_000, scan: StorageScan.sample)
         return MonitoredItem(key: "volume", name: Kind.storage.title, status: StorageSource.status(of: usage), detail: .storage(usage))
+    }()
+
+    /// 同じ機種を2台つなぎ、1台が変換アダプタで 30 Hz に落ちている
+    static let sampleDisplay: MonitoredItem = {
+        let setup = DisplaySetup(monitors: [
+            DisplaySetup.Monitor(id: 2, name: "Studio Display", refreshRate: 60, maximumRefreshRate: 60, width: 2560, height: 1440),
+            DisplaySetup.Monitor(id: 3, name: "Example 4K Monitor", refreshRate: 30, maximumRefreshRate: 60, width: 2560, height: 1440),
+        ])
+        return MonitoredItem(key: "monitors", name: Kind.display.title, status: DisplayCheck.status(of: setup), detail: .display(setup))
     }()
 }
 

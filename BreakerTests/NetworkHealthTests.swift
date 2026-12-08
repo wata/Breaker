@@ -75,6 +75,7 @@ struct NetworkHealthTests {
                 dnsServers: ["192.168.1.1"],
                 routerPing: nil,
                 internetPing: nil,
+                internetIPv6Ping: nil,
                 dnsLookup: nil,
                 internetAccess: nil,
                 wifi: nil,

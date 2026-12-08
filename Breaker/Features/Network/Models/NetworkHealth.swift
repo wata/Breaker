@@ -100,6 +100,8 @@ struct NetworkHealth: Hashable, Sendable {
     let routerPing: PingResult?
     /// 外部の宛先への ping
     let internetPing: PingResult?
+    /// IPv6 で外部に打った ping。IPv6 の無い回線では受信0になる。IPv4 だけが遅い経路（PPPoE など）を見分けるのに使う
+    let internetIPv6Ping: PingResult?
     let dnsLookup: DNSLookup?
     let internetAccess: InternetAccess?
     let wifi: WiFiInfo?

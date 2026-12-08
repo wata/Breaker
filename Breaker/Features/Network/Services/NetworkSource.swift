@@ -21,6 +21,11 @@ struct NetworkSource: ItemSource {
      事業者の違う宛先を並べ、一番よく届いたものを回線の様子とする
      */
     static let internetPingDestinations = ["1.1.1.1", "8.8.8.8"]
+    /**
+     IPv6 で打つ宛先。日本の光回線では IPv6（IPoE）は空いていても、IPv4 だけ混む PPPoE を通ることがあり、
+     IPv4 の宛先を並べても回線そのものとの違いが分からないので、IPv4 の1つ目と同じ事業者の IPv6 のアドレスと比べる
+     */
+    static let internetIPv6PingDestination = "2606:4700:4700::1111"
 
     let kind = MonitoredItem.Kind.network
 
@@ -79,14 +84,16 @@ struct NetworkSource: ItemSource {
         let speedBefore = await speedTest()
         var routerPing: NetworkHealth.PingResult?
         var internetPing: NetworkHealth.PingResult?
+        var internetIPv6Ping: NetworkHealth.PingResult?
         var dnsLookup: NetworkHealth.DNSLookup?
         var internetAccess: NetworkHealth.InternetAccess?
         if path.status != .unsatisfied {
             async let router = pingRouter(gateway.routerAddress)
             async let internet = pingInternet()
+            async let internetIPv6 = pinger.ping(Self.internetIPv6PingDestination)
             async let lookup = dnsResolver.lookup()
             async let access = internetProbe.probe()
-            (routerPing, internetPing, dnsLookup, internetAccess) = try await (router, internet, lookup, access)
+            (routerPing, internetPing, internetIPv6Ping, dnsLookup, internetAccess) = try await (router, internet, internetIPv6, lookup, access)
         }
         // オフラインの経路は使っているインターフェイスが無い（none）ので、そのときも Wi-Fi を読む
         let wifi = path.interface == .wifi || path.status == .unsatisfied ? wifiReader.read() : nil
@@ -100,6 +107,7 @@ struct NetworkSource: ItemSource {
             dnsServers: gateway.dnsServers,
             routerPing: routerPing,
             internetPing: internetPing,
+            internetIPv6Ping: internetIPv6Ping,
             dnsLookup: dnsLookup,
             internetAccess: internetAccess,
             wifi: wifi,

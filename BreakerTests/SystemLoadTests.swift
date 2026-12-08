@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import Breaker
 
@@ -75,14 +76,23 @@ struct SystemLoadTests {
         }
     }
 
-    private static func load(history: [LoadSample], thermalState: SystemLoad.ThermalState = .nominal, memoryPressure: SystemLoad.MemoryPressure = .normal) -> SystemLoad {
+    static let normalMemory = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 1 << 30, swapTotalBytes: 2 << 30, lastJetsamDate: nil)
+
+    private static func load(
+        history: [LoadSample],
+        thermalState: SystemLoad.ThermalState = .nominal,
+        memoryPressure: SystemLoad.MemoryPressure = .normal,
+        memory: SystemLoad.Memory = normalMemory
+    ) -> SystemLoad {
         SystemLoad(
             cpuPercent: history.last?.cpuPercent ?? 0,
             coreCount: 10,
             loadAverage: 1,
             thermalState: thermalState,
             memoryPressure: memoryPressure,
+            memory: memory,
             consumers: [],
+            memoryConsumers: [],
             history: history
         )
     }
@@ -116,6 +126,101 @@ struct SystemLoadTests {
         let history = Self.history(minutes: 30) { _ in 60 }
         #expect(LoadCheck.finding(in: Self.load(history: history, thermalState: .serious), now: Self.now) == .thermalThrottling)
         #expect(LoadCheck.finding(in: Self.load(history: [], memoryPressure: .critical), now: Self.now) == .memoryShortage)
+    }
+
+    /// スワップが物理メモリの半分以上なら、メモリプレッシャーが正常でも要確認にする（32 GB で 27 GB 使っていた実例）
+    @Test func swapFilling() {
+        let filling = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 27 << 30, swapTotalBytes: 28 << 30, lastJetsamDate: nil)
+        let half = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 16 << 30, swapTotalBytes: 17 << 30, lastJetsamDate: nil)
+        let below = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 15 << 30, swapTotalBytes: 16 << 30, lastJetsamDate: nil)
+        #expect(LoadCheck.finding(in: Self.load(history: [], memory: filling), now: Self.now) == .swapFilling)
+        #expect(LoadCheck.finding(in: Self.load(history: [], memory: half), now: Self.now) == .swapFilling)
+        #expect(LoadCheck.finding(in: Self.load(history: [], memory: below), now: Self.now) == nil)
+    }
+
+    /// 1つのプロセスが上限を超えただけの報告はメモリ不足に数えない。読めない報告は名前だけで数える
+    @Test func jetsamReportsCountOnlyMemoryShortage() {
+        #expect(!JetsamReports.isMemoryShortage(report: #"{"processes":[{"reason" : "per-process-limit"}]}"#))
+        #expect(JetsamReports.isMemoryShortage(report: #"{"processes":[{"reason" : "per-process-limit"},{"reason" : "vm-pageshortage"}]}"#))
+        #expect(JetsamReports.isMemoryShortage(report: nil))
+    }
+
+    /// メモリ不足でプロセスが終了された報告は、24時間のうちだけ要確認にする
+    @Test func recentJetsam() {
+        let recent = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 0, swapTotalBytes: 0, lastJetsamDate: Self.now.addingTimeInterval(-23 * 3600))
+        let old = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 0, swapTotalBytes: 0, lastJetsamDate: Self.now.addingTimeInterval(-25 * 3600))
+        #expect(LoadCheck.finding(in: Self.load(history: [], memory: recent), now: Self.now) == .processesTerminated)
+        #expect(LoadCheck.finding(in: Self.load(history: [], memory: old), now: Self.now) == nil)
+    }
+
+    /// メモリの中では、今足りないこと → スワップ → 終了された記録の順に1つだけ出す
+    @Test func memoryFindingOrder() {
+        let both = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 20 << 30, swapTotalBytes: 21 << 30, lastJetsamDate: Self.now)
+        #expect(LoadCheck.finding(in: Self.load(history: [], memoryPressure: .critical, memory: both), now: Self.now) == .memoryShortage)
+        #expect(LoadCheck.finding(in: Self.load(history: [], memory: both), now: Self.now) == .swapFilling)
+        #expect(LoadCheck.Finding.swapFilling.isMemoryProblem)
+        #expect(!LoadCheck.Finding.thermalThrottling.isMemoryProblem)
+    }
+
+    /// `ps -Ao rss=,etime=,comm=` の出力。rss は KiB、etime は `[[dd-]hh:]mm:ss`
+    @Test func parsesMemoryList() {
+        let text = """
+         21392 5-02:51:30 /sbin/launchd
+        439000    12:05 /Applications/Slack.app/Contents/Frameworks/Slack Helper (Renderer).app/Contents/MacOS/Slack Helper (Renderer)
+          broken
+        """
+        let processes = MemoryList.parse(text)
+        #expect(processes.count == 2)
+        #expect(processes[0] == ProcessMemory(residentBytes: 21392 * 1024, elapsed: 5 * 86_400 + 2 * 3600 + 51 * 60 + 30, executable: "/sbin/launchd"))
+        #expect(processes[1].elapsed == 12 * 60 + 5)
+        #expect(processes[1].executable.hasSuffix("Slack Helper (Renderer)"))
+        #expect(MemoryList.elapsedSeconds("1:02:03") == 3723)
+        #expect(MemoryList.elapsedSeconds("x") == nil)
+    }
+
+    /// メモリもアプリごとにまとめて足し、起動時刻はまとめた中で一番古いものにする（開いたまま忘れているセッションを見つけるため）
+    @Test func groupsMemoryByApp() {
+        let processes = [
+            ProcessMemory(residentBytes: 300, elapsed: 60, executable: "/Users/me/.local/bin/claude"),
+            ProcessMemory(residentBytes: 200, elapsed: 4 * 86_400, executable: "/Users/me/.local/bin/claude"),
+            ProcessMemory(residentBytes: 400, elapsed: 120, executable: "/Applications/Slack.app/Contents/MacOS/Slack"),
+        ]
+        let consumers = SystemLoad.MemoryConsumer.consumers(from: processes, now: Self.now) { _ in "Slack" }
+        #expect(consumers.map(\.name) == ["claude", "Slack"])
+        #expect(consumers[0].residentBytes == 500)
+        #expect(consumers[0].startDate == Self.now.addingTimeInterval(-4 * 86_400))
+        #expect(consumers[1].bundlePath == "/Applications/Slack.app")
+    }
+
+    /// メモリを使っているアプリは、メモリの要確認のときだけ読む（毎分 ps を2回走らせない）
+    @Test func readsMemoryListOnlyForMemoryProblems() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let memoryList = StubMemoryList(processes: [ProcessMemory(residentBytes: 1 << 30, elapsed: 60, executable: "claude")])
+        let source = { (memory: SystemLoad.Memory) in
+            SystemLoadSource(
+                processList: StubProcessList(),
+                memoryList: memoryList,
+                readings: { SystemReadings(coreCount: 10, loadAverage: 1, thermalState: .nominal, memoryPressure: .normal, memory: memory) },
+                history: LoadHistory(fileURL: directory.appending(path: "load.json")),
+                now: { Self.now }
+            )
+        }
+        let swapping = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 27 << 30, swapTotalBytes: 28 << 30, lastJetsamDate: nil)
+        let filling = try #require(try await source(swapping).items().first)
+        #expect(filling.status.isAbnormal)
+        guard case .systemLoad(let load) = filling.detail else {
+            Issue.record("not a system load item")
+            return
+        }
+        #expect(load.memoryConsumers.map(\.name) == ["claude"])
+        let normal = try #require(try await source(Self.normalMemory).items().first)
+        guard case .systemLoad(let normalLoad) = normal.detail else {
+            Issue.record("not a system load item")
+            return
+        }
+        #expect(normalLoad.memoryConsumers.isEmpty)
+        #expect(memoryList.readCount == 1)
     }
 
     /// いつから: 基準の半分を下回った記録の次から。上下しても1回だけの谷では途切れない
@@ -172,10 +277,39 @@ struct SystemLoadTests {
             loadAverage: 12.34,
             thermalState: .nominal,
             memoryPressure: .normal,
+            memory: Self.normalMemory,
             consumers: [SystemLoad.Consumer(name: "Xcode", bundlePath: nil, cpuPercent: 200)],
+            memoryConsumers: [],
             history: []
         )
         let english = Locale(identifier: "en_US")
         #expect(load.summary(locale: english) == "CPU 42% · Xcode")
+    }
+}
+
+/// 他のテストの部品と名前がぶつからないよう、このテストの中に入れる
+extension SystemLoadTests {
+    struct StubProcessList: ProcessListReading {
+        func read() async throws -> [ProcessUsage] {
+            []
+        }
+    }
+
+    final class StubMemoryList: MemoryListReading {
+        private let processes: [ProcessMemory]
+        private let count = Mutex(0)
+
+        init(processes: [ProcessMemory]) {
+            self.processes = processes
+        }
+
+        var readCount: Int {
+            count.withLock { $0 }
+        }
+
+        func read() async throws -> [ProcessMemory] {
+            count.withLock { $0 += 1 }
+            return processes
+        }
     }
 }

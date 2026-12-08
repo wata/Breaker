@@ -433,14 +433,55 @@ struct LaunchAgentSourceTests {
         home.appending(path: "root", directoryHint: .isDirectory)
     }
 
-    private func source(_ shell: StubShell, home: URL, runHistory: RunHistory = RunHistory()) -> LaunchAgentSource {
+    /// 見本の plist はアプリのパスを実在しないまま書くので、残骸の判定では既定で「ある」とみなす
+    private func source(
+        _ shell: StubShell,
+        home: URL,
+        runHistory: RunHistory = RunHistory(),
+        fileExists: @escaping @Sendable (String) -> Bool = { _ in true }
+    ) -> LaunchAgentSource {
         LaunchAgentSource(
             launchctl: LaunchctlService(shell: shell, uid: 501),
             homeDirectory: home,
             rootDirectory: Self.root(in: home),
             runHistory: runHistory,
-            bootTime: { Date.now.addingTimeInterval(-7 * 86400) }
+            bootTime: { Date.now.addingTimeInterval(-7 * 86400) },
+            fileExists: fileExists
         )
+    }
+
+    /**
+     アプリが入れたジョブで起動するファイルが無いものは、launchd の状態に依らず残骸の要確認にする。無いパスを補足に出し、通知には数えない。
+     ホームのジョブは今までどおり静的チェックで見る（残骸にしない）
+     */
+    @Test func marksLeftoverAppJobs() async throws {
+        let home = try TemporaryDirectory()
+        let userAgents = home.url.appending(path: "Library/LaunchAgents", directoryHint: .isDirectory)
+        let systemDaemons = Self.root(in: home.url).appending(path: "Library/LaunchDaemons", directoryHint: .isDirectory)
+        for directory in [userAgents, systemDaemons] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        try writePlist(["Label": "jp.example.installer", "Program": "/Library/PrivilegedHelperTools/jp.example.installer"], to: systemDaemons.appending(path: "jp.example.installer.plist"))
+        try writePlist(["Label": "com.example.helper", "Program": "/Library/PrivilegedHelperTools/com.example.helper"], to: systemDaemons.appending(path: "com.example.helper.plist"))
+        try writePlist(["Label": "com.example.updater", "ProgramArguments": ["/Applications/Gone.app/Contents/MacOS/Updater", "--check"]], to: userAgents.appending(path: "com.example.updater.plist"))
+        try writePlist(["Label": "com.example.mine", "Program": "~/bin/mine"], to: userAgents.appending(path: "com.example.mine.plist"))
+        let shell = StubShell { call in
+            call.arguments.first == "print-disabled"
+                ? ShellOutput(status: 0, stdout: "", stderr: "")
+                : ShellOutput(status: 113, stdout: "", stderr: "Could not find service")
+        }
+        let existing: Set<String> = ["/Library/PrivilegedHelperTools/com.example.helper"]
+        let items = try await source(shell, home: home.url) { existing.contains($0) }.items()
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+
+        let leftover = ItemStatus.warning(reason: "Left over from a removed app", note: "/Library/PrivilegedHelperTools/jp.example.installer")
+        #expect(byID["launchdJob:/Library/LaunchDaemons/jp.example.installer"]?.status == leftover)
+        #expect(byID["launchdJob:com.example.updater"]?.status == .warning(reason: "Left over from a removed app", note: "/Applications/Gone.app/Contents/MacOS/Updater"))
+        #expect(byID["launchdJob:/Library/LaunchDaemons/com.example.helper"]?.status == .failed(reason: "Not loaded"))
+        // ホームのジョブは残骸にせず、今までどおりの判定（ここでは未ロード）のまま
+        #expect(byID["launchdJob:com.example.mine"]?.status == .failed(reason: "Not loaded"))
+        #expect(byID["launchdJob:/Library/LaunchDaemons/jp.example.installer"]?.isReportedAbnormal == false)
+        #expect(LaunchAgentSource.missingExecutable(program: nil, programArguments: ["osascript", "-e", "x"], home: home.url) { _ in false } == nil)
     }
 
     /**
