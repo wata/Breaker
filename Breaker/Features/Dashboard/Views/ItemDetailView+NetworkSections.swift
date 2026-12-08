@@ -13,7 +13,10 @@ extension ItemDetailView {
         let speedTestScheduler: SpeedTestScheduler
 
         var body: some View {
-            let cause = Cause(finding: NetworkCheck.finding(in: health), status: status)
+            let finding = NetworkCheck.finding(in: health)
+            // IPv4 だけ遅いのが1回目で揺れ止めに見送られたときは、項目の状態を決めたほかの問題を指す
+            let isIPv4RouteDeferred = finding == .slowIPv4Route && status.reason != finding?.status.reason
+            let cause = Cause(finding: isIPv4RouteDeferred ? NetworkCheck.finding(in: health, checksIPv4Route: false) : finding, status: status)
 
             Section {
                 RouteDiagram(stages: RouteStage.stages(of: health, cause: cause))

@@ -13,24 +13,16 @@ extension ItemDetailView {
         let status: ItemStatus
 
         var body: some View {
-            let finding = LoadCheck.finding(in: load, now: load.checkDate)
+            let findings = LoadCheck.findings(in: load, now: load.checkDate)
             let highlight = status.isAbnormal ? status : nil
             let culprit = load.culprit
             let sinceDate = culprit.flatMap { LoadCheck.sinceDate(of: $0, in: load.history) }
 
-            let isMemoryProblem = finding?.isMemoryProblem == true
+            // 見出しがメモリの問題なら、原因の行（スワップなど）と何がメモリを使っているかを CPU より先に見せる
+            let isMemoryFirst = findings.first?.isMemoryProblem == true
 
-            // メモリの要確認では、原因の行（スワップなど）と何がメモリを使っているかを CPU より先に見せる
-            if isMemoryProblem {
-                MacSection(load: load, finding: finding, highlight: highlight)
-            }
-
-            if !load.memoryConsumers.isEmpty {
-                Section("Using the Memory") {
-                    ForEach(load.topMemoryConsumers, id: \.name) { consumer in
-                        MemoryConsumerRow(consumer: consumer)
-                    }
-                }
+            if isMemoryFirst {
+                MacSections(load: load, findings: findings, highlight: highlight)
             }
 
             Section("Using the CPU") {
@@ -58,17 +50,20 @@ extension ItemDetailView {
 
             if
                 !load.isThermalAndMemoryNormal,
-                !isMemoryProblem
+                !isMemoryFirst
             {
-                MacSection(load: load, finding: finding, highlight: highlight)
+                MacSections(load: load, findings: findings, highlight: highlight)
             }
         }
     }
 
-    /// 温度とメモリ。どちらかが正常でないときだけ行で見せる
-    struct MacSection: View {
+    /**
+     温度とメモリ、メモリの問題のときはメモリを使っているアプリ。どちらかが正常でないときだけ行で見せる。
+     CPU とメモリの両方に問題があれば、どちらの行も目立たせる
+     */
+    struct MacSections: View {
         let load: SystemLoad
-        let finding: LoadCheck.Finding?
+        let findings: [LoadCheck.Finding]
         let highlight: ItemStatus?
 
         var body: some View {
@@ -76,13 +71,13 @@ extension ItemDetailView {
                 MetricRow(
                     title: "Temperature",
                     value: load.thermalState.title,
-                    highlight: finding == .thermalThrottling ? highlight : nil
+                    highlight: findings.contains(.thermalThrottling) ? highlight : nil
                 )
 
                 MetricRow(
                     title: "Memory Pressure",
                     value: load.memoryPressure.title,
-                    highlight: finding == .memoryShortage ? highlight : nil
+                    highlight: findings.contains(.memoryShortage) ? highlight : nil
                 )
 
                 MetricRow(
@@ -92,7 +87,7 @@ extension ItemDetailView {
                         localized: "Memory installed: \(SystemLoad.memoryText(load.memory.physicalBytes))",
                         comment: "Note under the swap used, e.g. Memory installed: 32 GB"
                     ),
-                    highlight: finding == .swapFilling ? highlight : nil
+                    highlight: findings.contains(.swapFilling) ? highlight : nil
                 )
 
                 if
@@ -102,8 +97,16 @@ extension ItemDetailView {
                     MetricRow(
                         title: "Last Closed to Free Memory",
                         value: MonitoredItem.formatRunDate(lastJetsamDate, now: .now),
-                        highlight: finding == .processesTerminated ? highlight : nil
+                        highlight: findings.contains(.processesTerminated) ? highlight : nil
                     )
+                }
+            }
+
+            if !load.memoryConsumers.isEmpty {
+                Section("Using the Memory") {
+                    ForEach(load.topMemoryConsumers, id: \.name) { consumer in
+                        MemoryConsumerRow(consumer: consumer)
+                    }
                 }
             }
         }

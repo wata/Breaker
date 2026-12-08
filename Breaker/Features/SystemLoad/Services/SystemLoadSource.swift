@@ -158,16 +158,16 @@ struct SystemLoadSource: ItemSource {
                 history: samples
             )
         }
-        let finding = LoadCheck.finding(in: load([]), now: date)
+        let findings = LoadCheck.findings(in: load([]), now: date)
         // 何がメモリを使っているかは、メモリの要確認のときだけ読む。読めなくても判定は出せるので、一覧を空にする
         var memoryConsumers = [SystemLoad.MemoryConsumer]()
         if
-            finding?.isMemoryProblem == true,
+            findings.contains(where: \.isMemoryProblem),
             let processes = try? await memoryList.read()
         {
             memoryConsumers = SystemLoad.MemoryConsumer.consumers(from: processes, now: date)
         }
-        return [MonitoredItem(key: "load", name: kind.title, status: finding?.status ?? .ok, detail: .systemLoad(load(memoryConsumers)))]
+        return [MonitoredItem(key: "load", name: kind.title, status: LoadCheck.status(of: findings), detail: .systemLoad(load(memoryConsumers)))]
     }
 }
 

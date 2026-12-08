@@ -111,9 +111,10 @@ enum NetworkCheck {
 
     /**
      上から順に確かめ、最初に見つかった問題を返す。
-     速度の計測中は計測が回線を飽和させ、ping と到達確認が悪化するので、それらから出す問題（ルーター・インターネット・ロス・遅延）は確かめない
+     速度の計測中は計測が回線を飽和させ、ping と到達確認が悪化するので、それらから出す問題（ルーター・インターネット・ロス・遅延）は確かめない。
+     `checksIPv4Route` が false なら IPv4 だけ遅いかを見ない（揺れ止めで1回目を見送るときに、ほかの問題が無いかを確かめる）
      */
-    static func finding(in health: NetworkHealth) -> Finding? {
+    static func finding(in health: NetworkHealth, checksIPv4Route: Bool = true) -> Finding? {
         // requiresConnection は使おうとすればつながる経路なので、オフラインにはせず以降の確認に任せる
         if health.pathStatus == .unsatisfied {
             return .offline
@@ -157,7 +158,10 @@ enum NetworkCheck {
                 return .packetLoss
             }
             // 遅延が大きいときも、IPv4 だけの問題なら直し方（経路の切り替え）が違うので先に言う
-            if isIPv4Slow(ipv4: ping, ipv6: health.internetIPv6Ping) {
+            if
+                checksIPv4Route,
+                isIPv4Slow(ipv4: ping, ipv6: health.internetIPv6Ping)
+            {
                 return .slowIPv4Route
             }
             if

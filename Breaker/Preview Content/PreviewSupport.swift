@@ -590,7 +590,7 @@ extension MonitoredItem {
             memoryConsumers: [],
             history: history
         )
-        return MonitoredItem(key: "load", name: Kind.systemLoad.title, status: LoadCheck.finding(in: load, now: now)?.status ?? .ok, detail: .systemLoad(load))
+        return MonitoredItem(key: "load", name: Kind.systemLoad.title, status: LoadCheck.status(of: LoadCheck.findings(in: load, now: now)), detail: .systemLoad(load))
     }()
 
     /// 空きが 10% を切った起動ディスク。走査の結果は `StorageScanScheduler.sampleData()` と同じものを持たせる

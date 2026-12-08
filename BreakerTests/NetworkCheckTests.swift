@@ -119,6 +119,22 @@ struct NetworkCheckTests {
         #expect(NetworkCheck.finding(in: Self.health(internetPing: Self.ping(average: 150), internetIPv6Ping: Self.ping(average: 120))) == .highLatency)
     }
 
+    /// IPv4 だけ遅いのは揺れやすいので、2回続けたときだけ要確認にする。1回目はほかの問題があればそちらを出す
+    @Test func slowIPv4RouteNeedsTwoChecksInARow() async {
+        let history = NetworkCheckHistory(lastWakeDate: { nil })
+        let slow = Self.health(internetPing: Self.ping(average: 150), internetIPv6Ping: Self.ping(average: 14))
+        let normal = Self.health(internetPing: Self.ping(average: 13), internetIPv6Ping: Self.ping(average: 12))
+        let slowStatus = NetworkCheck.Finding.slowIPv4Route.status
+        func record(_ health: NetworkHealth) async -> ItemStatus {
+            await history.record(health: health, finding: NetworkCheck.finding(in: health), now: .now)
+        }
+        #expect(await record(slow) == NetworkCheck.finding(in: slow, checksIPv4Route: false)?.status ?? .ok)
+        #expect(await record(slow) == slowStatus)
+        #expect(await record(normal) == .ok)
+        #expect(await record(slow) != slowStatus)
+        #expect(await history.latest?.finding == .slowIPv4Route)
+    }
+
     // MARK: - 優先順位と除外
 
     @Test func offlineTakesPriorityOverWeakWiFi() {

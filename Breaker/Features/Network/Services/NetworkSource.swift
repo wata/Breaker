@@ -152,7 +152,8 @@ struct NetworkSource: ItemSource {
 
 /**
  接続系の失敗の揺れ止め。Wi-Fi の切り替えや一時的な取りこぼしで通知しないよう、2回続けたときだけ失敗にする。
- スリープ明けはつながり直す途中で失敗しやすいので、明けて最初の1回は数えない
+ スリープ明けはつながり直す途中で失敗しやすいので、明けて最初の1回は数えない。
+ IPv4 だけ遅いかも、1回の ping の平均は数十 ms 揺れて基準の前後を行き来するので、2回続けたときだけ要確認にする
  */
 actor NetworkCheckHistory {
     private let lastWakeDate: @Sendable () -> Date?
@@ -172,6 +173,8 @@ actor NetworkCheckHistory {
 
     private(set) var latest: Check?
     private var consecutiveFailures = 0
+    /// 直前のチェックで IPv4 だけ遅かったか
+    private var wasIPv4Slow = false
     private var lastCheckDate: Date?
 
     func record(health: NetworkHealth, finding: NetworkCheck.Finding?, now: Date) -> ItemStatus {
@@ -185,6 +188,10 @@ actor NetworkCheckHistory {
         }
         lastCheckDate = now
         latest = Check(health: health, finding: finding)
+        let isIPv4Slow = finding == .slowIPv4Route
+        defer { wasIPv4Slow = isIPv4Slow }
+        // 1回目は IPv4 の判定を除いて、ほかに問題が無いかで決める
+        let finding = isIPv4Slow && !wasIPv4Slow ? NetworkCheck.finding(in: health, checksIPv4Route: false) : finding
         guard let finding, finding.isConnectionFailure else {
             consecutiveFailures = 0
             return finding?.status ?? .ok

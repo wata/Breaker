@@ -100,32 +100,32 @@ struct SystemLoadTests {
     /// 1コアの半分（50%）以上を10分続けて使えば、使い続けているとみなす
     @Test func sustainedConsumer() {
         let history = Self.history(minutes: 30) { _ in 60 }
-        #expect(LoadCheck.finding(in: Self.load(history: history), now: Self.now) == .sustainedConsumer(name: "Reel"))
+        #expect(LoadCheck.findings(in: Self.load(history: history), now: Self.now).first == .sustainedConsumer(name: "Reel"))
     }
 
     /// 数分のビルドのような短い山では鳴らさない
     @Test func shortBurstIsIgnored() {
         let history = Self.history(minutes: 30) { $0 < 3 ? 900 : 10 }
-        #expect(LoadCheck.finding(in: Self.load(history: history), now: Self.now) == nil)
+        #expect(LoadCheck.findings(in: Self.load(history: history), now: Self.now).first == nil)
     }
 
     /// 起動直後で記録が少ないうちは決めない
     @Test func needsEnoughSamples() {
         let history = Self.history(minutes: 5) { _ in 500 }
-        #expect(LoadCheck.finding(in: Self.load(history: history), now: Self.now) == nil)
+        #expect(LoadCheck.findings(in: Self.load(history: history), now: Self.now).first == nil)
     }
 
     /// 上下するアプリも、平均が基準を超えていれば使い続けている
     @Test func fluctuatingConsumerUsesAverage() {
         let history = Self.history(minutes: 10) { $0.isMultiple(of: 2) ? 80 : 30 }
-        #expect(LoadCheck.finding(in: Self.load(history: history), now: Self.now) == .sustainedConsumer(name: "Reel"))
+        #expect(LoadCheck.findings(in: Self.load(history: history), now: Self.now).first == .sustainedConsumer(name: "Reel"))
     }
 
     /// 熱はアプリより先に言う。熱で絞られているとほかの値も悪く見える
     @Test func thermalComesFirst() {
         let history = Self.history(minutes: 30) { _ in 60 }
-        #expect(LoadCheck.finding(in: Self.load(history: history, thermalState: .serious), now: Self.now) == .thermalThrottling)
-        #expect(LoadCheck.finding(in: Self.load(history: [], memoryPressure: .critical), now: Self.now) == .memoryShortage)
+        #expect(LoadCheck.findings(in: Self.load(history: history, thermalState: .serious), now: Self.now).first == .thermalThrottling)
+        #expect(LoadCheck.findings(in: Self.load(history: [], memoryPressure: .critical), now: Self.now).first == .memoryShortage)
     }
 
     /// スワップが物理メモリの半分以上なら、メモリプレッシャーが正常でも要確認にする（32 GB で 27 GB 使っていた実例）
@@ -133,9 +133,9 @@ struct SystemLoadTests {
         let filling = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 27 << 30, swapTotalBytes: 28 << 30, lastJetsamDate: nil)
         let half = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 16 << 30, swapTotalBytes: 17 << 30, lastJetsamDate: nil)
         let below = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 15 << 30, swapTotalBytes: 16 << 30, lastJetsamDate: nil)
-        #expect(LoadCheck.finding(in: Self.load(history: [], memory: filling), now: Self.now) == .swapFilling)
-        #expect(LoadCheck.finding(in: Self.load(history: [], memory: half), now: Self.now) == .swapFilling)
-        #expect(LoadCheck.finding(in: Self.load(history: [], memory: below), now: Self.now) == nil)
+        #expect(LoadCheck.findings(in: Self.load(history: [], memory: filling), now: Self.now).first == .swapFilling)
+        #expect(LoadCheck.findings(in: Self.load(history: [], memory: half), now: Self.now).first == .swapFilling)
+        #expect(LoadCheck.findings(in: Self.load(history: [], memory: below), now: Self.now).first == nil)
     }
 
     /// 1つのプロセスが上限を超えただけの報告はメモリ不足に数えない。読めない報告は名前だけで数える
@@ -149,15 +149,28 @@ struct SystemLoadTests {
     @Test func recentJetsam() {
         let recent = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 0, swapTotalBytes: 0, lastJetsamDate: Self.now.addingTimeInterval(-23 * 3600))
         let old = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 0, swapTotalBytes: 0, lastJetsamDate: Self.now.addingTimeInterval(-25 * 3600))
-        #expect(LoadCheck.finding(in: Self.load(history: [], memory: recent), now: Self.now) == .processesTerminated)
-        #expect(LoadCheck.finding(in: Self.load(history: [], memory: old), now: Self.now) == nil)
+        #expect(LoadCheck.findings(in: Self.load(history: [], memory: recent), now: Self.now).first == .processesTerminated)
+        #expect(LoadCheck.findings(in: Self.load(history: [], memory: old), now: Self.now).first == nil)
+    }
+
+    /// CPU とメモリの両方に問題があれば両方を返し、理由は CPU、補足にメモリを並べる。熱でもメモリは見る
+    @Test func cpuAndMemoryFindingsTogether() {
+        let filling = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 20 << 30, swapTotalBytes: 21 << 30, lastJetsamDate: nil)
+        let history = Self.history(minutes: 30) { _ in 60 }
+        let findings = LoadCheck.findings(in: Self.load(history: history, memory: filling), now: Self.now)
+        #expect(findings == [.sustainedConsumer(name: "Reel"), .swapFilling])
+        #expect(LoadCheck.status(of: findings).note == LoadCheck.Finding.swapFilling.status.reason)
+        #expect(LoadCheck.status(of: findings).reason == LoadCheck.Finding.sustainedConsumer(name: "Reel").status.reason)
+        #expect(LoadCheck.findings(in: Self.load(history: history, thermalState: .serious, memory: filling), now: Self.now) == [.thermalThrottling, .swapFilling])
+        #expect(LoadCheck.status(of: []) == .ok)
+        #expect(Self.load(history: history, memory: filling).culprit == "Reel")
     }
 
     /// メモリの中では、今足りないこと → スワップ → 終了された記録の順に1つだけ出す
     @Test func memoryFindingOrder() {
         let both = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 20 << 30, swapTotalBytes: 21 << 30, lastJetsamDate: Self.now)
-        #expect(LoadCheck.finding(in: Self.load(history: [], memoryPressure: .critical, memory: both), now: Self.now) == .memoryShortage)
-        #expect(LoadCheck.finding(in: Self.load(history: [], memory: both), now: Self.now) == .swapFilling)
+        #expect(LoadCheck.findings(in: Self.load(history: [], memoryPressure: .critical, memory: both), now: Self.now).first == .memoryShortage)
+        #expect(LoadCheck.findings(in: Self.load(history: [], memory: both), now: Self.now).first == .swapFilling)
         #expect(LoadCheck.Finding.swapFilling.isMemoryProblem)
         #expect(!LoadCheck.Finding.thermalThrottling.isMemoryProblem)
     }
@@ -240,7 +253,7 @@ struct SystemLoadTests {
     @Test func reasonIsStable() {
         let first = Self.history(minutes: 30) { _ in 60 }
         let second = Self.history(minutes: 30) { _ in 90 }
-        #expect(LoadCheck.finding(in: Self.load(history: first), now: Self.now)?.status == LoadCheck.finding(in: Self.load(history: second), now: Self.now)?.status)
+        #expect(LoadCheck.findings(in: Self.load(history: first), now: Self.now).first?.status == LoadCheck.findings(in: Self.load(history: second), now: Self.now).first?.status)
     }
 
     // MARK: - 記録

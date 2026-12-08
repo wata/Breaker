@@ -70,26 +70,32 @@ enum LoadCheck {
     static let jetsamWindow: TimeInterval = 24 * 60 * 60
 
     /**
-     熱 → 使い続けているアプリ → メモリの順に、1つだけ返す。熱で絞られていると、ほかの値も熱のせいで悪く見える。
-     メモリの中では今足りないこと → スワップ → 終了された記録の順にし、今起きていることを先に出す
+     CPU の側とメモリの側から、それぞれ一番重い問題を1つずつ、CPU → メモリの順に返す。両方起きていると、片方だけ見せても
+     もう片方が「正常」の行に隠れてしまう（利用者の判断で両方出す）。
+     CPU の側は熱 → 使い続けているアプリの順。熱で絞られていると CPU の値も熱のせいで悪く見えるので、そのときはアプリを見ない。
+     メモリの側は今足りないこと → スワップ → 終了された記録の順にし、今起きていることを先に出す。メモリは熱で悪く見えないので、熱でも見る
      */
-    static func finding(in load: SystemLoad, now: Date) -> Finding? {
-        if [.serious, .critical].contains(load.thermalState) {
-            return .thermalThrottling
+    static func findings(in load: SystemLoad, now: Date) -> [Finding] {
+        let cpu = [.serious, .critical].contains(load.thermalState)
+            ? Finding.thermalThrottling
+            : sustainedConsumer(in: load.history, now: now).map { Finding.sustainedConsumer(name: $0) }
+        let memory = (load.memoryPressure == .critical ? Finding.memoryShortage : nil)
+            ?? (isSwapFilling(load.memory) ? Finding.swapFilling : nil)
+            ?? (hasRecentJetsam(load.memory, now: now) ? Finding.processesTerminated : nil)
+        return [cpu, memory].compactMap { $0 }
+    }
+
+    /**
+     項目の状態。理由は先頭の問題にし、もう1つあれば補足に並べる。どちらも数値を入れない理由なので、値の揺れで通知し直さない。
+     新しく2つ目の問題が出たときは状態が変わるので、もう一度知らせる
+     */
+    static func status(of findings: [Finding]) -> ItemStatus {
+        let others = findings.dropFirst().compactMap(\.status.reason)
+        if let headline = findings.first?.status.reason {
+            return .warning(reason: headline, note: others.isEmpty ? nil : others.formatted(.list(type: .and)))
+        } else {
+            return .ok
         }
-        if let name = sustainedConsumer(in: load.history, now: now) {
-            return .sustainedConsumer(name: name)
-        }
-        if load.memoryPressure == .critical {
-            return .memoryShortage
-        }
-        if isSwapFilling(load.memory) {
-            return .swapFilling
-        }
-        if hasRecentJetsam(load.memory, now: now) {
-            return .processesTerminated
-        }
-        return nil
     }
 
     static func isSwapFilling(_ memory: SystemLoad.Memory) -> Bool {
@@ -141,10 +147,13 @@ enum LoadCheck {
 extension SystemLoad {
     /// 使い続けていると判定したアプリ。詳細とプロンプトで原因として指す
     var culprit: String? {
-        if case .sustainedConsumer(let name) = LoadCheck.finding(in: self, now: checkDate) {
-            name
-        } else {
-            nil
+        LoadCheck.findings(in: self, now: checkDate).lazy.compactMap { finding in
+            if case .sustainedConsumer(let name) = finding {
+                name
+            } else {
+                nil
+            }
         }
+        .first
     }
 }
