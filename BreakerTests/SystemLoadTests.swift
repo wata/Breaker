@@ -153,15 +153,15 @@ struct SystemLoadTests {
         #expect(LoadCheck.findings(in: Self.load(history: [], memory: old), now: Self.now).first == nil)
     }
 
-    /// CPU とメモリの両方に問題があれば両方を返し、理由は CPU、補足にメモリを並べる。熱でもメモリは見る
+    /// CPU とメモリの両方に問題があれば両方を返し、理由はメモリ、補足に CPU を並べる。熱でもメモリは見る
     @Test func cpuAndMemoryFindingsTogether() {
         let filling = SystemLoad.Memory(physicalBytes: 32 << 30, swapUsedBytes: 20 << 30, swapTotalBytes: 21 << 30, lastJetsamDate: nil)
         let history = Self.history(minutes: 30) { _ in 60 }
         let findings = LoadCheck.findings(in: Self.load(history: history, memory: filling), now: Self.now)
-        #expect(findings == [.sustainedConsumer(name: "Reel"), .swapFilling])
-        #expect(LoadCheck.status(of: findings).note == LoadCheck.Finding.swapFilling.status.reason)
-        #expect(LoadCheck.status(of: findings).reason == LoadCheck.Finding.sustainedConsumer(name: "Reel").status.reason)
-        #expect(LoadCheck.findings(in: Self.load(history: history, thermalState: .serious, memory: filling), now: Self.now) == [.thermalThrottling, .swapFilling])
+        #expect(findings == [.swapFilling, .sustainedConsumer(name: "Reel")])
+        #expect(LoadCheck.status(of: findings).reason == LoadCheck.Finding.swapFilling.status.reason)
+        #expect(LoadCheck.status(of: findings).note == LoadCheck.Finding.sustainedConsumer(name: "Reel").status.reason)
+        #expect(LoadCheck.findings(in: Self.load(history: history, thermalState: .serious, memory: filling), now: Self.now) == [.swapFilling, .thermalThrottling])
         #expect(LoadCheck.status(of: []) == .ok)
         #expect(Self.load(history: history, memory: filling).culprit == "Reel")
     }
@@ -175,16 +175,18 @@ struct SystemLoadTests {
         #expect(!LoadCheck.Finding.thermalThrottling.isMemoryProblem)
     }
 
-    /// `ps -Ao rss=,etime=,comm=` の出力。rss は KiB、etime は `[[dd-]hh:]mm:ss`
+    /// `ps -Ao pid=,rss=,etime=,comm=` の出力。rss は KiB、etime は `[[dd-]hh:]mm:ss`。
+    /// 量は footprint を読めたらそれ、読めない（root の）プロセスは rss
     @Test func parsesMemoryList() {
         let text = """
-         21392 5-02:51:30 /sbin/launchd
-        439000    12:05 /Applications/Slack.app/Contents/Frameworks/Slack Helper (Renderer).app/Contents/MacOS/Slack Helper (Renderer)
+            1  21392 5-02:51:30 /sbin/launchd
+          512 439000    12:05 /Applications/Slack.app/Contents/Frameworks/Slack Helper (Renderer).app/Contents/MacOS/Slack Helper (Renderer)
           broken
         """
-        let processes = MemoryList.parse(text)
+        let processes = MemoryList.parse(text) { $0 == 512 ? 3 << 30 : nil }
         #expect(processes.count == 2)
-        #expect(processes[0] == ProcessMemory(residentBytes: 21392 * 1024, elapsed: 5 * 86_400 + 2 * 3600 + 51 * 60 + 30, executable: "/sbin/launchd"))
+        #expect(processes[1].bytes == Int64(3 << 30))
+        #expect(processes[0] == ProcessMemory(bytes: 21392 * 1024, elapsed: 5 * 86_400 + 2 * 3600 + 51 * 60 + 30, executable: "/sbin/launchd"))
         #expect(processes[1].elapsed == 12 * 60 + 5)
         #expect(processes[1].executable.hasSuffix("Slack Helper (Renderer)"))
         #expect(MemoryList.elapsedSeconds("1:02:03") == 3723)
@@ -194,13 +196,13 @@ struct SystemLoadTests {
     /// メモリもアプリごとにまとめて足し、起動時刻はまとめた中で一番古いものにする（開いたまま忘れているセッションを見つけるため）
     @Test func groupsMemoryByApp() {
         let processes = [
-            ProcessMemory(residentBytes: 300, elapsed: 60, executable: "/Users/me/.local/bin/claude"),
-            ProcessMemory(residentBytes: 200, elapsed: 4 * 86_400, executable: "/Users/me/.local/bin/claude"),
-            ProcessMemory(residentBytes: 400, elapsed: 120, executable: "/Applications/Slack.app/Contents/MacOS/Slack"),
+            ProcessMemory(bytes: 300, elapsed: 60, executable: "/Users/me/.local/bin/claude"),
+            ProcessMemory(bytes: 200, elapsed: 4 * 86_400, executable: "/Users/me/.local/bin/claude"),
+            ProcessMemory(bytes: 400, elapsed: 120, executable: "/Applications/Slack.app/Contents/MacOS/Slack"),
         ]
         let consumers = SystemLoad.MemoryConsumer.consumers(from: processes, now: Self.now) { _ in "Slack" }
         #expect(consumers.map(\.name) == ["claude", "Slack"])
-        #expect(consumers[0].residentBytes == 500)
+        #expect(consumers[0].bytes == 500)
         #expect(consumers[0].startDate == Self.now.addingTimeInterval(-4 * 86_400))
         #expect(consumers[1].bundlePath == "/Applications/Slack.app")
     }
@@ -209,7 +211,7 @@ struct SystemLoadTests {
     @Test func readsMemoryListOnlyForMemoryProblems() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let memoryList = StubMemoryList(processes: [ProcessMemory(residentBytes: 1 << 30, elapsed: 60, executable: "claude")])
+        let memoryList = StubMemoryList(processes: [ProcessMemory(bytes: 1 << 30, elapsed: 60, executable: "claude")])
         let source = { (memory: SystemLoad.Memory) in
             SystemLoadSource(
                 processList: StubProcessList(),

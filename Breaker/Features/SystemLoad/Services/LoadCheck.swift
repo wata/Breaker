@@ -70,8 +70,10 @@ enum LoadCheck {
     static let jetsamWindow: TimeInterval = 24 * 60 * 60
 
     /**
-     CPU の側とメモリの側から、それぞれ一番重い問題を1つずつ、CPU → メモリの順に返す。両方起きていると、片方だけ見せても
+     CPU の側とメモリの側から、それぞれ一番重い問題を1つずつ、メモリ → CPU の順に返す。両方起きていると、片方だけ見せても
      もう片方が「正常」の行に隠れてしまう（利用者の判断で両方出す）。
+     メモリを先にするのは、スワップが溜まると Mac 全体が重くなり、1つのアプリの CPU より影響が大きいから。スワップが満杯の Mac で
+     見出しが「Alpaca が CPU を使い続けています」になり、メモリが補足に隠れていた（2026-12-09、利用者の判断でメモリを先にした）。
      CPU の側は熱 → 使い続けているアプリの順。熱で絞られていると CPU の値も熱のせいで悪く見えるので、そのときはアプリを見ない。
      メモリの側は今足りないこと → スワップ → 終了された記録の順にし、今起きていることを先に出す。メモリは熱で悪く見えないので、熱でも見る
      */
@@ -82,7 +84,7 @@ enum LoadCheck {
         let memory = (load.memoryPressure == .critical ? Finding.memoryShortage : nil)
             ?? (isSwapFilling(load.memory) ? Finding.swapFilling : nil)
             ?? (hasRecentJetsam(load.memory, now: now) ? Finding.processesTerminated : nil)
-        return [cpu, memory].compactMap { $0 }
+        return [memory, cpu].compactMap { $0 }
     }
 
     /**

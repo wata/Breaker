@@ -215,10 +215,10 @@ enum AIPrompt {
             "  \(consumer.name): \(SystemLoad.percentText(consumer.cpuPercent, locale: english))\(consumer.bundlePath.map { " (\($0))" } ?? "")"
         }
         if !load.memoryConsumers.isEmpty {
-            lines.append("Top processes by memory, grouped by app (resident size, oldest start):")
+            lines.append("Top processes by memory, grouped by app (memory footprint including compressed and swapped, oldest start):")
             lines += load.topMemoryConsumers.map { consumer in
                 let start = consumer.startDate.map { ", running since \($0.formatted(.iso8601))" } ?? ""
-                return "  \(consumer.name): \(SystemLoad.memoryText(consumer.residentBytes, locale: english))\(start)\(consumer.bundlePath.map { " (\($0))" } ?? "")"
+                return "  \(consumer.name): \(SystemLoad.memoryText(consumer.bytes, locale: english))\(start)\(consumer.bundlePath.map { " (\($0))" } ?? "")"
             }
         }
         if let since = load.culprit.flatMap({ LoadCheck.sinceDate(of: $0, in: load.history) }) {

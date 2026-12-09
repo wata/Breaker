@@ -2,7 +2,8 @@ import Foundation
 
 /// `ps` の1行のメモリ
 struct ProcessMemory: Hashable, Sendable {
-    let residentBytes: Int64
+    /// Activity Monitor の「メモリ」と同じ量。読めないプロセスは常駐サイズ
+    let bytes: Int64
     /// 起動してからの秒数
     let elapsed: TimeInterval
     let executable: String
@@ -13,8 +14,12 @@ protocol MemoryListReading: Sendable {
 }
 
 /**
- 全ユーザーのプロセスのメモリ（常駐サイズ）と起動からの時間を `ps` で読む。
- 起動時刻の `lstart` は利用者の言語で曜日や日付の形が変わるので、言語に依らない `etime`（経過時間）を読む
+ 全ユーザーのプロセスのメモリと起動からの時間を `ps` で読む。
+ 起動時刻の `lstart` は利用者の言語で曜日や日付の形が変わるので、言語に依らない `etime`（経過時間）を読む。
+ 量は `phys_footprint`（Activity Monitor の「メモリ」）にする。`ps` の常駐サイズは圧縮やスワップに追い出した分を含まないので、
+ スワップが溜まったときほど大きいプロセスが小さく見える。36 GB のスワップが満杯のとき、圧縮やスワップに 3 GB を抱えた
+ lldb-rpc-server が一覧に出ず、claude が一番上に見えていた（2026-12-09）。
+ 他のユーザー（root）のプロセスは読めないので、それだけ常駐サイズで代わりにする
  */
 struct MemoryList: MemoryListReading {
     private let shell: any ShellRunning
@@ -24,23 +29,33 @@ struct MemoryList: MemoryListReading {
     }
 
     func read() async throws -> [ProcessMemory] {
-        let output = try await shell.run("/bin/ps", arguments: ["-Ao", "rss=,etime=,comm="], timeout: .seconds(10))
-        return Self.parse(output.stdout)
+        let output = try await shell.run("/bin/ps", arguments: ["-Ao", "pid=,rss=,etime=,comm="], timeout: .seconds(10))
+        return Self.parse(output.stdout, footprint: Self.footprint(of:))
     }
 
-    /// `rss` は KiB。実行ファイルのパスには空白が入るので、前の2列だけを区切り、残りをまるごとパスにする
-    static func parse(_ text: String) -> [ProcessMemory] {
+    /// `rss` は KiB。実行ファイルのパスには空白が入るので、前の3列だけを区切り、残りをまるごとパスにする
+    static func parse(_ text: String, footprint: (pid_t) -> Int64?) -> [ProcessMemory] {
         text.split(whereSeparator: \.isNewline).compactMap { line in
-            let fields = line.split(maxSplits: 2, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
+            let fields = line.split(maxSplits: 3, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
             guard
-                fields.count == 3,
-                let kibibytes = Int64(fields[0]),
-                let elapsed = elapsedSeconds(String(fields[1]))
+                fields.count == 4,
+                let pid = pid_t(fields[0]),
+                let kibibytes = Int64(fields[1]),
+                let elapsed = elapsedSeconds(String(fields[2]))
             else {
                 return nil
             }
-            return ProcessMemory(residentBytes: kibibytes * 1024, elapsed: elapsed, executable: String(fields[2]))
+            return ProcessMemory(bytes: footprint(pid) ?? kibibytes * 1024, elapsed: elapsed, executable: String(fields[3]))
         }
+    }
+
+    /// 圧縮・スワップした分も含めた、プロセスが使っているメモリ。他のユーザーのプロセスや、読む間に終わったプロセスは nil
+    static func footprint(of pid: pid_t) -> Int64? {
+        var info = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+        }
+        return result == 0 ? Int64(info.ri_phys_footprint) : nil
     }
 
     /// `etime` の `[[dd-]hh:]mm:ss`
@@ -72,16 +87,16 @@ extension SystemLoad.MemoryConsumer {
             .map { name, processes in
                 SystemLoad.MemoryConsumer(
                     name: name,
-                    bundlePath: ProcessList.heaviestBundlePath(of: processes, executable: \.executable) { Double($0.residentBytes) },
-                    residentBytes: processes.reduce(0) { $0 + $1.residentBytes },
+                    bundlePath: ProcessList.heaviestBundlePath(of: processes, executable: \.executable) { Double($0.bytes) },
+                    bytes: processes.reduce(0) { $0 + $1.bytes },
                     startDate: processes.map(\.elapsed).max().map { now.addingTimeInterval(-$0) }
                 )
             }
             .sorted { lhs, rhs in
-                if lhs.residentBytes == rhs.residentBytes {
+                if lhs.bytes == rhs.bytes {
                     lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
                 } else {
-                    lhs.residentBytes > rhs.residentBytes
+                    lhs.bytes > rhs.bytes
                 }
             }
     }

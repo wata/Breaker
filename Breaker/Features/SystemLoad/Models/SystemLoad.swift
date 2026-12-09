@@ -48,7 +48,7 @@ struct SystemLoad: Hashable, Sendable {
     struct MemoryConsumer: Hashable, Sendable {
         let name: String
         let bundlePath: String?
-        let residentBytes: Int64
+        let bytes: Int64
         /// まとめたプロセスのうち一番古い起動時刻。開いたまま忘れているものを見つけられるよう、いつから動いているかを見せる
         let startDate: Date?
     }

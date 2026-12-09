@@ -118,7 +118,7 @@ extension ItemDetailView {
 
         var body: some View {
             LabeledContent {
-                Text(SystemLoad.memoryText(consumer.residentBytes))
+                Text(SystemLoad.memoryText(consumer.bytes))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .textSelection(.enabled)
