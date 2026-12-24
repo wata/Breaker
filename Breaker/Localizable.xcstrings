@@ -4747,6 +4747,17 @@
         }
       }
     },
+    "Switching to 5 GHz Wi-Fi may help" : {
+      "comment" : "Hint after Latency rises under load, when the Mac is on 2.4 GHz Wi-Fi",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 GHz の Wi-Fi に切り替えると改善するかもしれません"
+          }
+        }
+      }
+    },
     "System Agent" : {
       "localizations" : {
         "en" : {

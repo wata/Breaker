@@ -100,8 +100,21 @@ struct NetworkCheckTests {
             )
         }
         #expect(NetworkCheck.finding(in: Self.health(lastSpeedTest: record(300))) == nil)
-        #expect(NetworkCheck.finding(in: Self.health(lastSpeedTest: record(299))) == .lowResponsiveness)
+        #expect(NetworkCheck.finding(in: Self.health(lastSpeedTest: record(299))) == .lowResponsiveness(isOnTwoPointFourGigahertz: false))
         #expect(NetworkCheck.finding(in: Self.health(lastSpeedTest: record(nil))) == nil)
+    }
+
+    /// 5 GHz への切り替えは、2.4 GHz の Wi-Fi で通信しているときだけ勧める。有線なら Wi-Fi が 2.4 GHz につながっていても関係ない
+    @Test func lowResponsivenessSuggestsFiveGigahertz() {
+        let speed = SpeedTestRecord.Speed(downloadBitsPerSecond: 3e7, uploadBitsPerSecond: 5e7, responsiveness: 180, baseRoundTripMilliseconds: 14)
+        let record = SpeedTestRecord(date: Date(timeIntervalSince1970: 0), outcome: .succeeded(speed))
+        let status = { (interface: NetworkHealth.Interface, band: NetworkHealth.WiFiInfo.Band) in
+            NetworkCheck.status(of: Self.health(interface: interface, wifi: Self.wifi(rssi: -40, noise: -93, band: band), lastSpeedTest: record))
+        }
+        #expect(status(.wifi, .twoPointFourGigahertz).note != nil)
+        #expect(status(.wifi, .fiveGigahertz).note == nil)
+        #expect(status(.wiredEthernet, .twoPointFourGigahertz).note == nil)
+        #expect(status(.wiredEthernet, .twoPointFourGigahertz).isAbnormal)
     }
 
     /**
@@ -182,7 +195,7 @@ struct NetworkCheckTests {
 
     @Test func onlyConnectionFindingsAreConnectionFailures() {
         let connection: [Finding] = [.offline, .routerNotResponding(routerAddress: "192.168.1.1"), .internetUnreachable, .dnsNotResponding]
-        let others: [Finding] = [.captivePortal, .packetLoss, .highLatency, .weakWiFiSignal, .slowIPv4Route, .lowResponsiveness, .speedTestFailed(reason: "x")]
+        let others: [Finding] = [.captivePortal, .packetLoss, .highLatency, .weakWiFiSignal, .slowIPv4Route, .lowResponsiveness(isOnTwoPointFourGigahertz: true), .speedTestFailed(reason: "x")]
         #expect(connection.allSatisfy { $0.isConnectionFailure })
         #expect(connection.allSatisfy { $0.status.isFailed })
         #expect(!others.contains { $0.isConnectionFailure })
@@ -206,6 +219,7 @@ struct NetworkCheckTests {
             ("IPv4 is slower than IPv6", "IPv4 が IPv6 より遅くなっています"),
             ("The IPv4 route (such as PPPoE) may be congested", "IPv4 の経路（PPPoE など）が混んでいるかもしれません"),
             ("Latency rises under load", "通信中に遅延が大きくなります"),
+            ("Switching to 5 GHz Wi-Fi may help", "5 GHz の Wi-Fi に切り替えると改善するかもしれません"),
         ]
         for (resource, expected) in pairs {
             #expect(String(localized: resource, language: japanese) == expected)
@@ -218,14 +232,14 @@ struct NetworkCheckTests {
         NetworkHealth.PingResult(destination: "1.1.1.1", receivedCount: received, lossRate: lossRate, averageMilliseconds: average)
     }
 
-    private static func wifi(rssi: Int, noise: Int) -> NetworkHealth.WiFiInfo {
+    private static func wifi(rssi: Int, noise: Int, band: NetworkHealth.WiFiInfo.Band = .fiveGigahertz) -> NetworkHealth.WiFiInfo {
         NetworkHealth.WiFiInfo(
             interfaceName: "en0",
             ssid: nil,
             rssi: rssi,
             noise: noise,
             channelNumber: 36,
-            band: .fiveGigahertz,
+            band: band,
             channelWidth: 80,
             phyMode: "802.11ax",
             transmitRate: 600
@@ -235,6 +249,7 @@ struct NetworkCheckTests {
     /// 既定はすべて正常な値
     private static func health(
         pathStatus: NetworkHealth.PathStatus = .satisfied,
+        interface: NetworkHealth.Interface = .wifi,
         routerAddress: String? = "192.168.1.1",
         routerPing: NetworkHealth.PingResult? = ping(),
         internetPing: NetworkHealth.PingResult? = ping(),
@@ -247,7 +262,7 @@ struct NetworkCheckTests {
     ) -> NetworkHealth {
         NetworkHealth(
             pathStatus: pathStatus,
-            interface: .wifi,
+            interface: interface,
             isExpensive: false,
             isConstrained: false,
             routerAddress: routerAddress,

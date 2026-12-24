@@ -28,7 +28,7 @@ extension ItemDetailView {
              */
             let isStale = status.isAbnormal
                 && cause.speedTestStatus == nil
-                && cause.highlight(for: [.lowResponsiveness]) == nil
+                && cause.responsivenessStatus == nil
 
             SpeedSection(scheduler: speedTestScheduler, cause: cause, isStale: isStale)
 
@@ -79,6 +79,18 @@ extension ItemDetailView {
         var routerStatus: ItemStatus? {
             if
                 case .routerNotResponding = finding,
+                status.isAbnormal
+            {
+                status
+            } else {
+                nil
+            }
+        }
+
+        /// 応答性の低さは 2.4 GHz かどうかを関連値に持つので、種類だけで見る
+        var responsivenessStatus: ItemStatus? {
+            if
+                case .lowResponsiveness = finding,
                 status.isAbnormal
             {
                 status
@@ -221,7 +233,7 @@ extension ItemDetailView {
                             MetricRow(
                                 title: "Responsiveness",
                                 value: NetworkHealth.responsivenessText(responsiveness),
-                                highlight: cause.highlight(for: [.lowResponsiveness])
+                                highlight: cause.responsivenessStatus
                             )
                         }
 

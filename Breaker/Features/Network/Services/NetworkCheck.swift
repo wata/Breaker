@@ -38,8 +38,8 @@ enum NetworkCheck {
         case weakWiFiSignal
         /// IPv6 は速いのに IPv4 だけ遅い。混んだ PPPoE の経路を通っていることが多い
         case slowIPv4Route
-        /// 速度の計測中に遅延が膨らんだ
-        case lowResponsiveness
+        /// 速度の計測中に遅延が膨らんだ。2.4 GHz の Wi-Fi を使っているなら、回線やルーターより先に帯域を疑える
+        case lowResponsiveness(isOnTwoPointFourGigahertz: Bool)
         case speedTestFailed(reason: String)
 
         /// つながらない失敗。一時的な取りこぼしで通知しないよう、呼び出し側が揺れ止めをかける対象
@@ -92,8 +92,13 @@ enum NetworkCheck {
                     note: String(localized: "The IPv4 route (such as PPPoE) may be congested", comment: "Hint after IPv4 is slower than IPv6")
                 )
 
-            case .lowResponsiveness:
-                .warning(reason: String(localized: "Latency rises under load", comment: "Reason of the network item when the speed test found the latency grows a lot while the line is busy (bufferbloat)"))
+            case .lowResponsiveness(let isOnTwoPointFourGigahertz):
+                .warning(
+                    reason: String(localized: "Latency rises under load", comment: "Reason of the network item when the speed test found the latency grows a lot while the line is busy (bufferbloat)"),
+                    note: isOnTwoPointFourGigahertz
+                        ? String(localized: "Switching to 5 GHz Wi-Fi may help", comment: "Hint after Latency rises under load, when the Mac is on 2.4 GHz Wi-Fi")
+                        : nil
+                )
 
             case .speedTestFailed(let reason):
                 .warning(
@@ -181,7 +186,8 @@ enum NetworkCheck {
             let responsiveness = health.lastSpeedTest?.speed?.responsiveness,
             responsiveness < lowResponsivenessThreshold
         {
-            return .lowResponsiveness
+            // 有線で通信していても Wi-Fi の情報は残ることがあるので、使っている経路も見る
+            return .lowResponsiveness(isOnTwoPointFourGigahertz: health.interface == .wifi && health.wifi?.band == .twoPointFourGigahertz)
         }
         if case .failed(let reason) = health.lastSpeedTest?.outcome {
             return .speedTestFailed(reason: reason)
