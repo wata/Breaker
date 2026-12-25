@@ -111,6 +111,28 @@ struct RunHistoryTests {
         #expect(RunHistory.updated(nil, saved: nil, runs: 44, now: now)?.lastRunLogOffsets == nil)
     }
 
+    /// 見たことにすると、最後に取り直したときの大きさから読む。次の起動にも引き継ぎ、次の実行を見たらその実行の書き始めに戻る
+    @Test func markedLogStartsAtLastObservedSizeUntilNextRun() async throws {
+        let defaults = try IsolatedDefaults()
+        let history = RunHistory(defaults: defaults.userDefaults)
+        _ = await history.observe(key: "a", runs: 3, logSizes: ["/a.log": 100], now: start)
+        await history.markLogSeen(key: "a")
+        let idle = await history.observe(key: "a", runs: 3, logSizes: ["/a.log": 130], now: start.addingTimeInterval(60))
+        #expect(idle?.lastRunLogOffsets == ["/a.log": 100])
+
+        let next = RunHistory(defaults: try #require(UserDefaults(suiteName: defaults.suiteName)))
+        let relaunched = await next.observe(key: "a", runs: 3, logSizes: ["/a.log": 130], now: start.addingTimeInterval(120))
+        #expect(relaunched?.lastRunLogOffsets == ["/a.log": 100])
+        let ran = await next.observe(key: "a", runs: 4, logSizes: ["/a.log": 160], now: start.addingTimeInterval(180))
+        #expect(ran?.lastRunLogOffsets == ["/a.log": 130])
+    }
+
+    @Test func markingUnknownJobDoesNothing() async {
+        let history = RunHistory()
+        await history.markLogSeen(key: "a")
+        #expect(await history.observe(key: "a", runs: 1, now: start)?.lastRunLogOffsets == nil)
+    }
+
     /// 前の版で保存した、大きさを持たない記録も読める
     @Test func decodesSavedWithoutLogSizes() throws {
         let json = #"{"runs":3,"lastObservation":0}"#

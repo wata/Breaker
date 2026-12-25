@@ -37,6 +37,7 @@ struct LocalizationTests {
         #expect(Self.ja(LocalizedStringResource("Needs Attention", comment: "Status of an item that is running but should be checked, and the title of the sidebar section that gathers failed items and items that need attention")) == "要確認")
         #expect(Self.ja("\("失敗") (\("終了コード 1"))") == "失敗（終了コード 1）")
         #expect(Self.ja(LocalizedStringResource("Run Now", comment: "Action that runs a launchd job immediately")) == "今すぐ実行")
+        #expect(Self.ja(LocalizedStringResource("Mark as Seen", comment: "Action that stops reporting the current error in a launchd job's log. New errors are still reported")) == "確認済みにする")
         #expect(Self.ja("Show \("rename.scpt") in Finder") == "rename.scpt を Finder で表示")
         #expect(Self.ja(LocalizedStringResource("Home", comment: "Filter option: launchd jobs that run your scripts in your home folder")) == "ホーム")
         #expect(Self.ja("User Agent") == "ユーザーエージェント")
