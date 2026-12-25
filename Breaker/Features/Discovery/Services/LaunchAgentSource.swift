@@ -28,7 +28,7 @@ struct LaunchAgentSource: ItemSource {
         launchctl: LaunchctlService = LaunchctlService(),
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         rootDirectory: URL = URL(filePath: "/", directoryHint: .isDirectory),
-        runHistory: RunHistory = RunHistory(defaults: .standard),
+        runHistory: RunHistory = .live,
         bootTime: @escaping @Sendable () -> Date? = BootTime.current,
         fileExists: @escaping @Sendable (String) -> Bool = LaunchAgentSource.mayExist
     ) {

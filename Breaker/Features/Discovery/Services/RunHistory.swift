@@ -45,6 +45,9 @@ actor RunHistory {
     /// 項目の ID の元をキーにした `Saved` の辞書（JSON）を UserDefaults に入れておくキー
     static let savedKey = "runHistory"
 
+    /// 検出と「確認済みにする」が同じ記録を見るよう、アプリの中では1つだけを使う
+    static let live = RunHistory(defaults: .standard)
+
     private var records: [String: Record] = [:]
     private var saved: [String: Saved]
     /// nil なら保存しない。テストで実際のアプリの設定に書き込まないため
@@ -67,6 +70,23 @@ actor RunHistory {
         guard let record else {
             return nil
         }
+        save(record, for: key)
+        return record
+    }
+
+    /**
+     利用者が見たログのエラーを、次の判定から拾わない。読み始める位置を、最後に取り直したときのログの大きさまで進める。
+     押した時点の大きさにしないのは、取り直した後に書かれてまだ見せていないエラーまで隠さないため。
+     次の実行を見れば位置はその実行の書き始めに変わるので、同じエラーがまた書かれれば知らせる
+     */
+    func markLogSeen(key: String) {
+        guard var record = records[key] else { return }
+        record.lastRunLogOffsets = record.logSizes
+        records[key] = record
+        save(record, for: key)
+    }
+
+    private func save(_ record: Record, for key: String) {
         saved[key] = Saved(
             runs: record.runs,
             lastObservation: record.lastObservation,
@@ -75,7 +95,6 @@ actor RunHistory {
             lastRunLogOffsets: record.lastRunLogOffsets
         )
         defaults?.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
-        return record
     }
 
     /**

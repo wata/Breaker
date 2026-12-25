@@ -420,6 +420,56 @@ struct LaunchAgentSourceTests {
         #expect(try await source.items().first?.status.reason == "Error in log")
     }
 
+    /// 見たことにしたエラーは消え、押す前に書かれてまだ見せていないエラーと、次の実行のエラーは今までどおり出す
+    @MainActor
+    @Test func markedLogErrorIsHiddenUntilNewError() async throws {
+        let home = try TemporaryDirectory()
+        let agents = home.url.appending(path: "Library/LaunchAgents", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
+        let log = home.url.appending(path: "sweep.log")
+        try Data("Last deploy: error\nend (exit 0)\n".utf8).write(to: log)
+        try writePlist(
+            ["Label": "com.example.sweep", "ProgramArguments": ["/bin/sh", "-c", "true"], "StandardOutPath": log.path(percentEncoded: false)],
+            to: agents.appending(path: "com.example.sweep.plist")
+        )
+        let exited = try fixture("launchctl-print-exited")
+        let runs = Mutex(1)
+        let shell = StubShell { call in
+            guard call.arguments.last != "gui/501" else {
+                return ShellOutput(status: 0, stdout: "", stderr: "")
+            }
+            return ShellOutput(status: 0, stdout: exited.replacing("runs = 1", with: "runs = \(runs.withLock { $0 })"), stderr: "")
+        }
+        let history = RunHistory()
+        let source = source(shell, home: home.url, runHistory: history)
+        let performer = ItemActionPerformer(workspace: StubWorkspace(), pasteboard: StubPasteboard(), runHistory: history)
+        func append(_ line: String) throws {
+            let handle = try FileHandle(forWritingTo: log)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data("\(line)\n".utf8))
+            try handle.close()
+        }
+
+        let reported = try #require(try await source.items().first)
+        #expect(reported.status.note == "Last deploy: error")
+        try await performer.perform(try #require(reported.markLogSeenAction).operation)
+        #expect(try await source.items().first?.status == .ok)
+
+        try append("Error: first")
+        let second = try #require(try await source.items().first)
+        #expect(second.status.note == "Error: first")
+        try append("Error: written before the click")
+        try await performer.perform(try #require(second.markLogSeenAction).operation)
+        let unseen = try #require(try await source.items().first)
+        #expect(unseen.status.note == "Error: written before the click")
+        try await performer.perform(try #require(unseen.markLogSeenAction).operation)
+        #expect(try await source.items().first?.status == .ok)
+
+        try append("Last deploy: error")
+        runs.withLock { $0 = 2 }
+        #expect(try await source.items().first?.status.note == "Last deploy: error")
+    }
+
     /// 実機の launchd ジョブの判定を目で確かめる用。`TEST_RUNNER_BREAKER_LIVE_LAUNCHD=1 xcodebuild test ...` のときだけ動き、launchctl は読むだけ
     @Test(.enabled(if: ProcessInfo.processInfo.environment["BREAKER_LIVE_LAUNCHD"] != nil))
     func printsLiveJobs() async throws {

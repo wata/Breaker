@@ -12,7 +12,7 @@ extension SidebarView {
         let perform: (ItemAction) -> Void
 
         var body: some View {
-            let controls = (item.controlActions + item.secondaryControlActions).filter(\.isEnabled)
+            let controls = (item.controlActions + item.secondaryControlActions + [item.markLogSeenAction].compactMap { $0 }).filter(\.isEnabled)
             let groups = [controls, item.editActions, item.fileActions()].filter { !$0.isEmpty }
             Group {
                 ForEach(groups, id: \.self) { actions in

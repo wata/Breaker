@@ -2704,6 +2704,23 @@
         }
       }
     },
+    "Mark as Seen" : {
+      "comment" : "Action that stops reporting the current error in a launchd job's log. New errors are still reported",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Seen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認済みにする"
+          }
+        }
+      }
+    },
     "Measure Now" : {
       "comment" : "Button that runs a speed test now",
       "localizations" : {

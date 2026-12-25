@@ -12,13 +12,15 @@ struct ItemAction: Identifiable, Hashable, Sendable {
         case editSchedule(MonitoredItem.LaunchdJob)
         /// 項目の失敗を AI に調べさせるプロンプトをクリップボードに入れる。ログは押したときに読む
         case copyPrompt(MonitoredItem)
+        /// ログのエラーを見たものとして、そこまでのログを判定から外す。ジョブにもログのファイルにも触らない
+        case markLogSeen(MonitoredItem.LaunchdJob)
         /// その種類ではできない操作。ツールバーのボタンの組をそろえて無効で見せるためだけに使い、押せない
         case unavailable
 
         /// 開く・表示するだけの操作では項目の状態が変わらないので、一覧を取り直さない
         var changesState: Bool {
             switch self {
-            case .job:
+            case .job, .markLogSeen:
                 true
 
             case .open, .openAsText, .reveal, .editSchedule, .copyPrompt, .unavailable:
@@ -228,6 +230,26 @@ extension MonitoredItem {
         case .folderAction, .network, .systemLoad, .storage, .display, .sourceFailure:
             return nil
         }
+    }
+
+    /**
+     ログのエラーが問題ないと分かったとき、走らせ直さずに異常から外す操作。走らせ直すと困るジョブ（送信や削除など）もあるため。
+     読み始めの位置を覚えているのは launchd ジョブだけなので、cron には出さない
+     */
+    var markLogSeenAction: ItemAction? {
+        guard
+            case .launchdJob(let job) = detail,
+            job.origin.isManageable,
+            case .failed(let reason, _) = status,
+            reason == HealthCheck.logErrorReason
+        else {
+            return nil
+        }
+        return ItemAction(
+            title: String(localized: "Mark as Seen", comment: "Action that stops reporting the current error in a launchd job's log. New errors are still reported"),
+            systemImage: "checkmark.circle",
+            operation: .markLogSeen(job)
+        )
     }
 
     /**

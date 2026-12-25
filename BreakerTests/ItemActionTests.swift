@@ -114,6 +114,24 @@ struct ItemActionTests {
         #expect(job.fileActions(home: URL(filePath: "/Users/me"), fileManager: .default).contains(log))
     }
 
+    /// 見たことにできるのは、ログのエラーで失敗にした `~/Library/LaunchAgents` のジョブだけ
+    @Test func onlyLaunchdLogErrorCanBeMarkedSeen() throws {
+        let job = MonitoredItem.LaunchdJob.stub(standardErrorPath: "/tmp/job.err.log", service: Self.loaded)
+        func action(_ status: ItemStatus) -> ItemAction? {
+            MonitoredItem(key: job.label, name: job.label, status: status, detail: .launchdJob(job)).markLogSeenAction
+        }
+        let mark = try #require(action(HealthCheck.logErrorStatus("Error: boom")))
+        #expect(mark.title == "Mark as Seen")
+        #expect(mark.operation == .markLogSeen(job))
+        #expect(mark.operation.changesState)
+        #expect(action(.ok) == nil)
+        #expect(action(.failed(reason: "Exit code 1")) == nil)
+        #expect(action(HealthCheck.missedRunStatus(.now)) == nil)
+
+        let cron = try #require(MonitoredItem.samples.first { $0.kind == .cronJob })
+        #expect(MonitoredItem(key: "x", name: "x", status: HealthCheck.logErrorStatus("Error: boom"), detail: cron.detail).markLogSeenAction == nil)
+    }
+
     /// cron は Breaker から走らせられないので、ログのエラーのときにログを開くだけ
     @Test func cronRecoveryOpensLogOnlyForLogError() {
         let job = MonitoredItem.CronJob(
