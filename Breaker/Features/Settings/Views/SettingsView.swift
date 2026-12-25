@@ -4,6 +4,7 @@ import SwiftUI
 /// ⌘, で開く設定ウインドウ
 struct SettingsView: View {
     @State private var viewModel: ViewModel
+    @AppStorage(LoadCheck.mutedCPUConsumersKey) private var mutedCPUConsumers = ""
 
     init(viewModel: ViewModel = ViewModel()) {
         _viewModel = State(initialValue: viewModel)
@@ -44,6 +45,16 @@ struct SettingsView: View {
                 Text("Startup")
             } footer: {
                 Text("Breaker keeps running after you close its window, so it can notify you when something breaks.")
+                    .font(.Small.regular)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                TextField("Mute CPU alerts for", text: $mutedCPUConsumers)
+            } header: {
+                Text("System Load")
+            } footer: {
+                Text("Enter process names as shown in System Load, separated by commas.")
                     .font(.Small.regular)
                     .foregroundStyle(.secondary)
             }
