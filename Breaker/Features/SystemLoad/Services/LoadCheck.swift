@@ -47,6 +47,14 @@ enum LoadCheck {
         }
     }
 
+    static let mutedCPUConsumersKey = "mutedCPUConsumers"
+
+    static func mutedCPUConsumers(from text: String) -> Set<String> {
+        Set(text.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty })
+    }
+
     /// 続いているとみなす長さ。ふつうのビルドやアップデートの展開はこれより短く終わる
     static let sustainedWindow: TimeInterval = 10 * 60
     /// 使い続けているとみなす量（1コア＝100 の %）。1コアの半分を平均で使い続けるのは、待機中のアプリではまず無い
@@ -80,7 +88,7 @@ enum LoadCheck {
     static func findings(in load: SystemLoad, now: Date) -> [Finding] {
         let cpu = [.serious, .critical].contains(load.thermalState)
             ? Finding.thermalThrottling
-            : sustainedConsumer(in: load.history, now: now).map { Finding.sustainedConsumer(name: $0) }
+            : sustainedConsumer(in: load.history, now: now, excluding: load.mutedCPUConsumers).map { Finding.sustainedConsumer(name: $0) }
         let memory = (load.memoryPressure == .critical ? Finding.memoryShortage : nil)
             ?? (isSwapFilling(load.memory) ? Finding.swapFilling : nil)
             ?? (hasRecentJetsam(load.memory, now: now) ? Finding.processesTerminated : nil)
@@ -112,7 +120,7 @@ enum LoadCheck {
      窓の中の平均が基準を超え、かつ窓のほとんどの記録で基準の半分以上を使っていたアプリ。
      上下するアプリ（統計を取る常駐アプリなど）は半分の基準で途切れずに数え、短い山のビルドは使っていた記録が少ないので外れる
      */
-    static func sustainedConsumer(in history: [LoadSample], now: Date) -> String? {
+    static func sustainedConsumer(in history: [LoadSample], now: Date, excluding mutedNames: Set<String>) -> String? {
         let samples = history.filter { $0.date > now.addingTimeInterval(-sustainedWindow) && $0.date <= now }
         guard
             samples.count >= minimumSampleCount,
@@ -123,6 +131,7 @@ enum LoadCheck {
         let threshold = sustainedPercent
         return latest.consumers
             .filter { consumer in
+                guard !mutedNames.contains(consumer.name) else { return false }
                 let presentCount = samples.count { $0.cpuPercent(of: consumer.name) >= threshold / 2 }
                 return Double(presentCount) >= Double(samples.count) * presenceRatio
             }

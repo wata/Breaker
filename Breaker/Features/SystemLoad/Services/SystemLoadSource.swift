@@ -145,6 +145,9 @@ struct SystemLoadSource: ItemSource {
             consumers: consumers.map { LoadSample.Consumer(name: $0.name, cpuPercent: $0.cpuPercent) }
         )
         let samples = await history.record(sample)
+        let mutedCPUConsumers = LoadCheck.mutedCPUConsumers(
+            from: UserDefaults.standard.string(forKey: LoadCheck.mutedCPUConsumersKey) ?? ""
+        )
         let load = { (memoryConsumers: [SystemLoad.MemoryConsumer]) in
             SystemLoad(
                 cpuPercent: cpuPercent,
@@ -155,7 +158,8 @@ struct SystemLoadSource: ItemSource {
                 memory: readings.memory,
                 consumers: consumers,
                 memoryConsumers: memoryConsumers,
-                history: samples
+                history: samples,
+                mutedCPUConsumers: mutedCPUConsumers
             )
         }
         let findings = LoadCheck.findings(in: load([]), now: date)

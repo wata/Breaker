@@ -98,6 +98,36 @@ struct SystemLoadTests {
     }
 
     /// 1コアの半分（50%）以上を10分続けて使えば、使い続けているとみなす
+    @Test func mutedCPUConsumersLeaveOtherLoadAlertsIntact() {
+        let mutedNames = LoadCheck.mutedCPUConsumers(from: " WindowServer, Conductor, , WindowServer ")
+        #expect(mutedNames == ["WindowServer", "Conductor"])
+        let mutedHistory = Self.history(minutes: 10) { _ in 60 }.map { sample in
+            LoadSample(date: sample.date, cpuPercent: 240, consumers: [
+                .init(name: "WindowServer", cpuPercent: 130),
+                .init(name: "Conductor", cpuPercent: 110)
+            ])
+        }
+        var load = Self.load(history: mutedHistory)
+        #expect(LoadCheck.findings(in: load, now: Self.now) == [.sustainedConsumer(name: "WindowServer")])
+
+        load.mutedCPUConsumers = mutedNames
+        #expect(LoadCheck.findings(in: load, now: Self.now).isEmpty)
+        #expect(load.history == mutedHistory)
+
+        let mixedHistory = mutedHistory.map { sample in
+            LoadSample(date: sample.date, cpuPercent: 300, consumers: sample.consumers + [
+                .init(name: "Reel", cpuPercent: 60)
+            ])
+        }
+        load = Self.load(history: mixedHistory)
+        load.mutedCPUConsumers = mutedNames
+        #expect(LoadCheck.findings(in: load, now: Self.now) == [.sustainedConsumer(name: "Reel")])
+
+        load = Self.load(history: mutedHistory, thermalState: .serious, memoryPressure: .critical)
+        load.mutedCPUConsumers = mutedNames
+        #expect(Set(LoadCheck.findings(in: load, now: Self.now)) == [.thermalThrottling, .memoryShortage])
+    }
+
     @Test func sustainedConsumer() {
         let history = Self.history(minutes: 30) { _ in 60 }
         #expect(LoadCheck.findings(in: Self.load(history: history), now: Self.now).first == .sustainedConsumer(name: "Reel"))

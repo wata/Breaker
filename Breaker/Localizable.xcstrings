@@ -1111,6 +1111,28 @@
         }
       }
     },
+    "Enter process names as shown in System Load, separated by commas." : {
+      "comment" : "Instructions for entering muted sustained CPU process names in Settings",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「負荷」に表示されるプロセス名をカンマで区切って入力してください。"
+          }
+        }
+      }
+    },
+    "Mute CPU alerts for" : {
+      "comment" : "Settings field for process names that should not trigger sustained CPU alerts",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU使用率の通知を抑えるプロセス"
+          }
+        }
+      }
+    },
     "cron Jobs" : {
       "comment" : "Sidebar section title for crontab entries",
       "localizations" : {
