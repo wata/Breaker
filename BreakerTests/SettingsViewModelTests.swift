@@ -82,6 +82,29 @@ struct SettingsViewModelTests {
         }
     }
 
+    /// 右クリックで足した名前を設定に並べ、外したら次の定期チェックを待たずに一覧を取り直す
+    @Test func mutedAppsAreListedAndCanBeUnmuted() async throws {
+        let defaults = try IsolatedDefaults()
+        var refreshCount = 0
+        let viewModel = SettingsView.ViewModel(
+            loginItem: StubLoginItem(status: .enabled),
+            defaults: defaults.userDefaults,
+            refreshItems: { refreshCount += 1 }
+        )
+        #expect(viewModel.mutedCPUConsumers.isEmpty)
+
+        for name in ["Xcode", "Conductor"] {
+            MutedCPUConsumers.setMuted(true, name: name, in: defaults.userDefaults)
+        }
+        viewModel.reloadMutedCPUConsumers()
+        #expect(viewModel.mutedCPUConsumers == ["Conductor", "Xcode"])
+
+        await viewModel.unmuteCPUConsumer("Conductor")
+        #expect(viewModel.mutedCPUConsumers == ["Xcode"])
+        #expect(MutedCPUConsumers.names(in: defaults.userDefaults) == ["Xcode"])
+        #expect(refreshCount == 1)
+    }
+
     /// オンにしたときだけ許可を求め、次の定期チェックを待たずに一覧を取り直す
     @Test func turningOnNetworkNameAsksForLocationAndRefreshes() async throws {
         let defaults = try IsolatedDefaults()

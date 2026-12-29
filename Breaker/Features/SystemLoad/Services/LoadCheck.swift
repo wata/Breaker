@@ -47,14 +47,6 @@ enum LoadCheck {
         }
     }
 
-    static let mutedCPUConsumersKey = "mutedCPUConsumers"
-
-    static func mutedCPUConsumers(from text: String) -> Set<String> {
-        Set(text.split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty })
-    }
-
     /// 続いているとみなす長さ。ふつうのビルドやアップデートの展開はこれより短く終わる
     static let sustainedWindow: TimeInterval = 10 * 60
     /// 使い続けているとみなす量（1コア＝100 の %）。1コアの半分を平均で使い続けるのは、待機中のアプリではまず無い

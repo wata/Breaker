@@ -67,6 +67,7 @@ struct SystemLoad: Hashable, Sendable {
     let memoryConsumers: [MemoryConsumer]
     /// 古い順。今の値（`cpuPercent`・`consumers`）も最後の1件として入っている
     let history: [LoadSample]
+    /// 使い続けていても知らせないアプリの名前（`MutedCPUConsumers`）
     var mutedCPUConsumers: Set<String> = []
 
     /// 測った時刻。記録の最後の1件が今の値

@@ -97,10 +97,9 @@ struct SystemLoadTests {
         )
     }
 
-    /// 1コアの半分（50%）以上を10分続けて使えば、使い続けているとみなす
+    /// 知らせないアプリを除いても、ほかのアプリ・熱・メモリの要確認は今までどおり出す
     @Test func mutedCPUConsumersLeaveOtherLoadAlertsIntact() {
-        let mutedNames = LoadCheck.mutedCPUConsumers(from: " WindowServer, Conductor, , WindowServer ")
-        #expect(mutedNames == ["WindowServer", "Conductor"])
+        let mutedNames: Set = ["WindowServer", "Conductor"]
         let mutedHistory = Self.history(minutes: 10) { _ in 60 }.map { sample in
             LoadSample(date: sample.date, cpuPercent: 240, consumers: [
                 .init(name: "WindowServer", cpuPercent: 130),
@@ -128,6 +127,52 @@ struct SystemLoadTests {
         #expect(Set(LoadCheck.findings(in: load, now: Self.now)) == [.thermalThrottling, .memoryShortage])
     }
 
+    /// 詳細の右クリックで足した名前を次の判定が読み、もう一度押すと外れる
+    @MainActor
+    @Test func mutingFromDetailAppliesToNextCheck() async throws {
+        let defaults = try IsolatedDefaults()
+        let performer = ItemActionPerformer(workspace: StubWorkspace(), pasteboard: StubPasteboard(), defaults: defaults.userDefaults)
+        var load = Self.load(history: Self.history(minutes: 30) { _ in 60 })
+        let consumer = SystemLoad.Consumer(name: "Reel", bundlePath: nil, cpuPercent: 60)
+        #expect(load.culprit == "Reel")
+
+        let mute = load.muteAction(for: consumer)
+        #expect(mute.title == "Mute CPU Alerts")
+        #expect(mute.operation.changesState)
+        try await performer.perform(mute.operation)
+        load.mutedCPUConsumers = MutedCPUConsumers.names(in: defaults.userDefaults)
+        #expect(load.mutedCPUConsumers == ["Reel"])
+        #expect(load.culprit == nil)
+
+        let unmute = load.muteAction(for: consumer)
+        #expect(unmute.title == "Unmute CPU Alerts")
+        try await performer.perform(unmute.operation)
+        #expect(MutedCPUConsumers.names(in: defaults.userDefaults).isEmpty)
+    }
+
+    /// 検出は毎回読み直した名前を判定と詳細に渡す
+    @Test func sourceReadsMutedConsumersOnEachCheck() async throws {
+        let directory = try TemporaryDirectory()
+        let muted = Mutex<Set<String>>([])
+        let source = SystemLoadSource(
+            processList: StubProcessList(),
+            memoryList: StubMemoryList(processes: []),
+            readings: { SystemReadings(coreCount: 10, loadAverage: 1, thermalState: .nominal, memoryPressure: .normal, memory: Self.normalMemory) },
+            history: LoadHistory(fileURL: directory.url.appending(path: "load.json")),
+            mutedCPUConsumers: { muted.withLock { $0 } },
+            now: { Self.now }
+        )
+        for names in [Set<String>(), ["Reel"]] {
+            muted.withLock { $0 = names }
+            guard case .systemLoad(let load) = try await source.items().first?.detail else {
+                Issue.record("not a system load item")
+                return
+            }
+            #expect(load.mutedCPUConsumers == names)
+        }
+    }
+
+    /// 1コアの半分（50%）以上を10分続けて使えば、使い続けているとみなす
     @Test func sustainedConsumer() {
         let history = Self.history(minutes: 30) { _ in 60 }
         #expect(LoadCheck.findings(in: Self.load(history: history), now: Self.now).first == .sustainedConsumer(name: "Reel"))

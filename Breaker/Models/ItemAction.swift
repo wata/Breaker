@@ -14,13 +14,15 @@ struct ItemAction: Identifiable, Hashable, Sendable {
         case copyPrompt(MonitoredItem)
         /// ログのエラーを見たものとして、そこまでのログを判定から外す。ジョブにもログのファイルにも触らない
         case markLogSeen(MonitoredItem.LaunchdJob)
+        /// このアプリが CPU を使い続けていても知らせない（true）か、また知らせる（false）
+        case setCPUAlertsMuted(Bool, name: String)
         /// その種類ではできない操作。ツールバーのボタンの組をそろえて無効で見せるためだけに使い、押せない
         case unavailable
 
         /// 開く・表示するだけの操作では項目の状態が変わらないので、一覧を取り直さない
         var changesState: Bool {
             switch self {
-            case .job, .markLogSeen:
+            case .job, .markLogSeen, .setCPUAlertsMuted:
                 true
 
             case .open, .openAsText, .reveal, .editSchedule, .copyPrompt, .unavailable:

@@ -560,6 +560,16 @@
         }
       }
     },
+    "Breaker doesn't notify you when these apps keep using the CPU. To mute an app, Control-click it in System Load." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらのアプリが CPU を使い続けていても通知しません。追加するには、「負荷」でアプリを Control キーを押しながらクリックします。"
+          }
+        }
+      }
+    },
     "Breaker keeps running after you close its window, so it can notify you when something breaks." : {
       "localizations" : {
         "en" : {
@@ -1078,6 +1088,17 @@
         }
       }
     },
+    "CPU alerts muted" : {
+      "comment" : "Tooltip and VoiceOver label of the mark on an app whose CPU alerts are muted",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU の通知はオフ"
+          }
+        }
+      }
+    },
     "CPU History" : {
       "comment" : "Section title in the system load detail: CPU usage over the last 24 hours",
       "localizations" : {
@@ -1107,28 +1128,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "危険"
-          }
-        }
-      }
-    },
-    "Enter process names as shown in System Load, separated by commas." : {
-      "comment" : "Instructions for entering muted sustained CPU process names in Settings",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「負荷」に表示されるプロセス名をカンマで区切って入力してください。"
-          }
-        }
-      }
-    },
-    "Mute CPU alerts for" : {
-      "comment" : "Settings field for process names that should not trigger sustained CPU alerts",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CPU使用率の通知を抑えるプロセス"
           }
         }
       }
@@ -2966,6 +2965,17 @@
         }
       }
     },
+    "Mute CPU Alerts" : {
+      "comment" : "Context menu action that stops reporting an app that keeps using the CPU",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU の通知をオフにする"
+          }
+        }
+      }
+    },
     "Needs Attention" : {
       "comment" : "Status of an item that is running but should be checked, and the title of the sidebar section that gathers failed items and items that need attention",
       "localizations" : {
@@ -3152,6 +3162,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "launchd ジョブはありません"
+          }
+        }
+      }
+    },
+    "No muted apps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知をオフにしたアプリはありません"
           }
         }
       }
@@ -5163,6 +5183,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未確認"
+          }
+        }
+      }
+    },
+    "Unmute" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンに戻す"
+          }
+        }
+      }
+    },
+    "Unmute %@" : {
+      "comment" : "VoiceOver label of the button that turns CPU alerts back on for an app, e.g. Unmute Xcode",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の通知をオンに戻す"
+          }
+        }
+      }
+    },
+    "Unmute CPU Alerts" : {
+      "comment" : "Context menu action that reports an app again when it keeps using the CPU",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU の通知をオンに戻す"
           }
         }
       }

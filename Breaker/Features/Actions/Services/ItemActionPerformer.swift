@@ -38,6 +38,7 @@ struct ItemActionPerformer {
     private let pasteboard: any PasteboardWriting
     private let fileManager: FileManager
     private let runHistory: RunHistory
+    private let defaults: UserDefaults
     /// テストで system_profiler を走らせたり実機のクラッシュ報告を読んだりしないよう、差し替えられるようにする
     private let readMacFacts: @Sendable () async -> MacDiagnosis.Facts
 
@@ -47,6 +48,7 @@ struct ItemActionPerformer {
         pasteboard: any PasteboardWriting = NSPasteboard.general,
         fileManager: FileManager = .default,
         runHistory: RunHistory = .live,
+        defaults: UserDefaults = .standard,
         readMacFacts: @escaping @Sendable () async -> MacDiagnosis.Facts = { await MacDiagnosis.readFacts() }
     ) {
         self.jobActions = jobActions
@@ -54,6 +56,7 @@ struct ItemActionPerformer {
         self.pasteboard = pasteboard
         self.fileManager = fileManager
         self.runHistory = runHistory
+        self.defaults = defaults
         self.readMacFacts = readMacFacts
     }
 
@@ -91,6 +94,9 @@ struct ItemActionPerformer {
         case .markLogSeen(let job):
             // `~/Library/LaunchAgents` のジョブにしか出さないので、記録のキーはラベルそのもの
             await runHistory.markLogSeen(key: job.label)
+
+        case .setCPUAlertsMuted(let isMuted, let name):
+            MutedCPUConsumers.setMuted(isMuted, name: name, in: defaults)
 
         case .unavailable:
             // 無効のボタンにしか付けないので、押されることはない

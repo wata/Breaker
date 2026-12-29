@@ -4,7 +4,6 @@ import SwiftUI
 /// ⌘, で開く設定ウインドウ
 struct SettingsView: View {
     @State private var viewModel: ViewModel
-    @AppStorage(LoadCheck.mutedCPUConsumersKey) private var mutedCPUConsumers = ""
 
     init(viewModel: ViewModel = ViewModel()) {
         _viewModel = State(initialValue: viewModel)
@@ -50,11 +49,27 @@ struct SettingsView: View {
             }
 
             Section {
-                TextField("Mute CPU alerts for", text: $mutedCPUConsumers)
+                if viewModel.mutedCPUConsumers.isEmpty {
+                    Text("No muted apps")
+                        .foregroundStyle(.secondary)
+                }
+
+                ForEach(viewModel.mutedCPUConsumers, id: \.self) { name in
+                    LabeledContent {
+                        Button("Unmute") {
+                            Task {
+                                await viewModel.unmuteCPUConsumer(name)
+                            }
+                        }
+                        .accessibilityLabel(Text("Unmute \(name)", comment: "VoiceOver label of the button that turns CPU alerts back on for an app, e.g. Unmute Xcode"))
+                    } label: {
+                        Text(verbatim: name)
+                    }
+                }
             } header: {
                 Text("System Load")
             } footer: {
-                Text("Enter process names as shown in System Load, separated by commas.")
+                Text("Breaker doesn't notify you when these apps keep using the CPU. To mute an app, Control-click it in System Load.")
                     .font(.Small.regular)
                     .foregroundStyle(.secondary)
             }
@@ -98,6 +113,13 @@ struct SettingsView: View {
         .task {
             for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) {
                 viewModel.reloadStatus()
+            }
+        }
+        // 設定を開いたまま、一覧のウインドウの右クリックで足し引きしても追従する
+        .task {
+            viewModel.reloadMutedCPUConsumers()
+            for await _ in NotificationCenter.default.notifications(named: UserDefaults.didChangeNotification) {
+                viewModel.reloadMutedCPUConsumers()
             }
         }
     }

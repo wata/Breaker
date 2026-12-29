@@ -116,6 +116,7 @@ struct SystemLoadSource: ItemSource {
     private let memoryList: any MemoryListReading
     private let readings: @Sendable () -> SystemReadings
     private let history: LoadHistory
+    private let mutedCPUConsumers: @Sendable () -> Set<String>
     private let now: @Sendable () -> Date
 
     init(
@@ -123,12 +124,14 @@ struct SystemLoadSource: ItemSource {
         memoryList: any MemoryListReading = MemoryList(),
         readings: @escaping @Sendable () -> SystemReadings = { SystemReadings.read() },
         history: LoadHistory = LoadHistory(),
+        mutedCPUConsumers: @escaping @Sendable () -> Set<String> = { MutedCPUConsumers.names(in: .standard) },
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.processList = processList
         self.memoryList = memoryList
         self.readings = readings
         self.history = history
+        self.mutedCPUConsumers = mutedCPUConsumers
         self.now = now
     }
 
@@ -145,9 +148,7 @@ struct SystemLoadSource: ItemSource {
             consumers: consumers.map { LoadSample.Consumer(name: $0.name, cpuPercent: $0.cpuPercent) }
         )
         let samples = await history.record(sample)
-        let mutedCPUConsumers = LoadCheck.mutedCPUConsumers(
-            from: UserDefaults.standard.string(forKey: LoadCheck.mutedCPUConsumersKey) ?? ""
-        )
+        let mutedCPUConsumers = mutedCPUConsumers()
         let load = { (memoryConsumers: [SystemLoad.MemoryConsumer]) in
             SystemLoad(
                 cpuPercent: cpuPercent,

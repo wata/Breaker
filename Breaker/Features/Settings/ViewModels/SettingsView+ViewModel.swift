@@ -16,6 +16,8 @@ extension SettingsView {
 
         private(set) var locationStatus: LocationAuthorizationStatus
         private(set) var showsNetworkName: Bool
+        /// 名前順
+        private(set) var mutedCPUConsumers: [String]
 
         @ObservationIgnored
         private let loginItem: any LoginItemManaging
@@ -41,6 +43,7 @@ extension SettingsView {
             locationStatus = locationAuthorization.status
             showsNetworkName = defaults.bool(forKey: WiFiReader.showsNetworkNameKey)
             speedTestInterval = SpeedTestInterval.selected(in: defaults)
+            mutedCPUConsumers = Self.sortedMutedCPUConsumers(in: defaults)
         }
 
         /// 許可待ちも「登録した」側に数え、トグルを戻すと登録を取り消せるようにする
@@ -88,6 +91,24 @@ extension SettingsView {
 
         func openLocationSettings() {
             locationAuthorization.openSystemSettings()
+        }
+
+        /// 設定が変わるたびに呼ばれるので、変わっていなければ書き換えない
+        func reloadMutedCPUConsumers() {
+            let names = Self.sortedMutedCPUConsumers(in: defaults)
+            if names != mutedCPUConsumers {
+                mutedCPUConsumers = names
+            }
+        }
+
+        func unmuteCPUConsumer(_ name: String) async {
+            MutedCPUConsumers.setMuted(false, name: name, in: defaults)
+            reloadMutedCPUConsumers()
+            await refreshItems()
+        }
+
+        private static func sortedMutedCPUConsumers(in defaults: UserDefaults) -> [String] {
+            MutedCPUConsumers.names(in: defaults).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         }
     }
 }
