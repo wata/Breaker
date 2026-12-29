@@ -78,11 +78,16 @@ extension ItemDetailView {
                     }
 
                     // 何が起きたかを読んだ流れで押せるよう、原因と日時の後に置く
-                    if let recovery = item.recoveryAction {
-                        Button(recovery.title) {
-                            perform(recovery)
+                    let actions = [item.recoveryAction, item.markLogSeenAction].compactMap { $0 }
+                    if !actions.isEmpty {
+                        HStack(spacing: Spacing.tight) {
+                            ForEach(actions) { action in
+                                Button(action.title) {
+                                    perform(action)
+                                }
+                                .disabled(isLocked || !action.isEnabled)
+                            }
                         }
-                        .disabled(isLocked || !recovery.isEnabled)
                         .padding(.top, Spacing.micro)
                     }
 

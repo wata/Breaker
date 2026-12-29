@@ -37,6 +37,7 @@ struct ItemActionPerformer {
     private let workspace: any WorkspaceOpening
     private let pasteboard: any PasteboardWriting
     private let fileManager: FileManager
+    private let runHistory: RunHistory
     /// テストで system_profiler を走らせたり実機のクラッシュ報告を読んだりしないよう、差し替えられるようにする
     private let readMacFacts: @Sendable () async -> MacDiagnosis.Facts
 
@@ -45,12 +46,14 @@ struct ItemActionPerformer {
         workspace: any WorkspaceOpening = NSWorkspace.shared,
         pasteboard: any PasteboardWriting = NSPasteboard.general,
         fileManager: FileManager = .default,
+        runHistory: RunHistory = .live,
         readMacFacts: @escaping @Sendable () async -> MacDiagnosis.Facts = { await MacDiagnosis.readFacts() }
     ) {
         self.jobActions = jobActions
         self.workspace = workspace
         self.pasteboard = pasteboard
         self.fileManager = fileManager
+        self.runHistory = runHistory
         self.readMacFacts = readMacFacts
     }
 
@@ -84,6 +87,10 @@ struct ItemActionPerformer {
 
         case .copyPrompt(let item):
             pasteboard.write(await AIPrompt.make(for: item, fileManager: fileManager))
+
+        case .markLogSeen(let job):
+            // `~/Library/LaunchAgents` のジョブにしか出さないので、記録のキーはラベルそのもの
+            await runHistory.markLogSeen(key: job.label)
 
         case .unavailable:
             // 無効のボタンにしか付けないので、押されることはない

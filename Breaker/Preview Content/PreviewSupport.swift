@@ -413,7 +413,8 @@ extension ItemActionPerformer {
     /// プレビューのボタンを押しても launchctl や Finder を動かさない
     static let preview = ItemActionPerformer(
         jobActions: JobActions(launchctl: LaunchctlService(shell: PreviewShell())),
-        workspace: PreviewWorkspace()
+        workspace: PreviewWorkspace(),
+        runHistory: RunHistory()
     )
 }
 
