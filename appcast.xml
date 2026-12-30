@@ -3,6 +3,19 @@
     <channel>
         <title>Breaker</title>
         <item>
+            <title>1.4.1</title>
+            <pubDate>Wed, 30 Dec 2026 18:25:59 +0900</pubDate>
+            <sparkle:version>13</sparkle:version>
+            <sparkle:shortVersionString>1.4.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[- New: mute CPU alerts for an app that is always busy. Control-click the app in the System Load details to mute or unmute it. Muted apps show a bell icon, and Settings lists them. Heat and memory warnings still work. Thanks to @thepiper18.
+- New: Mark as Seen clears Error in Log on a launchd job when the error is harmless, without running the job again. Errors written later, or by the next run, are still reported. Thanks to @thepiper18.
+- Improved: when latency rises under load on 2.4 GHz Wi-Fi, the network check suggests switching to 5 GHz.
+- Improved: the apps using the most memory are now ranked with swapped-out memory included, and when CPU and memory problems happen together, the memory problem comes first.
+]]></description>
+            <enclosure url="https://github.com/wata/Breaker/releases/download/1.4.1/Breaker-1.4.1.zip" length="6178522" type="application/octet-stream" sparkle:edSignature="kD8v2vlhuQyKJRaaNgBbzUE9ynTEbetZyaphVo5DE5OkJMTsKicwzyiv3WoEL6Fbwlun82/zLxiUJYx9erL6AQ=="/>
+        </item>
+        <item>
             <title>1.4.0</title>
             <pubDate>Tue, 08 Dec 2026 16:29:36 +0900</pubDate>
             <sparkle:version>12</sparkle:version>
