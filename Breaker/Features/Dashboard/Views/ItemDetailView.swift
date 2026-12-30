@@ -64,7 +64,7 @@ struct ItemDetailView: View {
                 NetworkSections(health: health, status: item.status, speedTestScheduler: speedTestScheduler)
 
             case .systemLoad(let load):
-                SystemLoadSections(load: load, status: item.status)
+                SystemLoadSections(load: load, status: item.status, isLocked: isLocked, perform: perform)
 
             case .storage(let usage):
                 StorageSections(usage: usage, scheduler: storageScanScheduler, isLocked: isLocked, perform: perform)

@@ -11,6 +11,8 @@ extension ItemDetailView {
     struct SystemLoadSections: View {
         let load: SystemLoad
         let status: ItemStatus
+        let isLocked: Bool
+        let perform: (ItemAction) -> Void
 
         var body: some View {
             let findings = LoadCheck.findings(in: load, now: load.checkDate)
@@ -30,8 +32,13 @@ extension ItemDetailView {
                     ConsumerRow(
                         consumer: consumer,
                         sinceDate: consumer.name == culprit ? sinceDate : nil,
-                        highlight: consumer.name == culprit ? highlight : nil
+                        highlight: consumer.name == culprit ? highlight : nil,
+                        isMuted: load.mutedCPUConsumers.contains(consumer.name)
                     )
+                    .contextMenu {
+                        ItemActionMenuItems(actions: [load.muteAction(for: consumer)], perform: perform)
+                            .disabled(isLocked)
+                    }
                 }
             }
 
@@ -142,10 +149,20 @@ extension ItemDetailView {
         let consumer: SystemLoad.Consumer
         let sinceDate: Date?
         let highlight: ItemStatus?
+        /// 知らせないアプリは、使っていても要確認にならない理由が分かるよう印を付ける
+        let isMuted: Bool
 
         var body: some View {
             LabeledContent {
                 HStack(spacing: Spacing.micro) {
+                    if isMuted {
+                        let title = String(localized: "CPU alerts muted", comment: "Tooltip and VoiceOver label of the mark on an app whose CPU alerts are muted")
+                        Image(systemName: "bell.slash")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(title)
+                            .help(title)
+                    }
+
                     if let highlight {
                         StatusMark(status: highlight)
                     }
@@ -338,6 +355,23 @@ extension SystemLoad {
 
     var topConsumers: [Consumer] {
         Array(consumers.prefix(Self.listedConsumerCount))
+    }
+
+    /// 名前を打たせると綴り違いに気づけないので、詳細の行から選ばせる
+    func muteAction(for consumer: Consumer) -> ItemAction {
+        if mutedCPUConsumers.contains(consumer.name) {
+            ItemAction(
+                title: String(localized: "Unmute CPU Alerts", comment: "Context menu action that reports an app again when it keeps using the CPU"),
+                systemImage: "bell",
+                operation: .setCPUAlertsMuted(false, name: consumer.name)
+            )
+        } else {
+            ItemAction(
+                title: String(localized: "Mute CPU Alerts", comment: "Context menu action that stops reporting an app that keeps using the CPU"),
+                systemImage: "bell.slash",
+                operation: .setCPUAlertsMuted(true, name: consumer.name)
+            )
+        }
     }
 
     var topMemoryConsumers: [MemoryConsumer] {

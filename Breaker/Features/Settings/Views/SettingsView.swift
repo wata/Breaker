@@ -48,6 +48,32 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                if viewModel.mutedCPUConsumers.isEmpty {
+                    Text("No muted apps")
+                        .foregroundStyle(.secondary)
+                }
+
+                ForEach(viewModel.mutedCPUConsumers, id: \.self) { name in
+                    LabeledContent {
+                        Button("Unmute") {
+                            Task {
+                                await viewModel.unmuteCPUConsumer(name)
+                            }
+                        }
+                        .accessibilityLabel(Text("Unmute \(name)", comment: "VoiceOver label of the button that turns CPU alerts back on for an app, e.g. Unmute Xcode"))
+                    } label: {
+                        Text(verbatim: name)
+                    }
+                }
+            } header: {
+                Text("System Load")
+            } footer: {
+                Text("Breaker doesn't notify you when these apps keep using the CPU. To mute an app, Control-click it in System Load.")
+                    .font(.Small.regular)
+                    .foregroundStyle(.secondary)
+            }
+
             /**
              通信量の注意は速度の計測にだけ掛かるので、ネットワーク名の行の下に付いて見えないよう節を分ける。
              自動の計測は利用者の知らないうちに通信量を使うので、量と、測らない場面を選ぶところで言っておく
@@ -87,6 +113,13 @@ struct SettingsView: View {
         .task {
             for await _ in NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification) {
                 viewModel.reloadStatus()
+            }
+        }
+        // 設定を開いたまま、一覧のウインドウの右クリックで足し引きしても追従する
+        .task {
+            viewModel.reloadMutedCPUConsumers()
+            for await _ in NotificationCenter.default.notifications(named: UserDefaults.didChangeNotification) {
+                viewModel.reloadMutedCPUConsumers()
             }
         }
     }

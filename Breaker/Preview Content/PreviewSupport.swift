@@ -414,7 +414,8 @@ extension ItemActionPerformer {
     static let preview = ItemActionPerformer(
         jobActions: JobActions(launchctl: LaunchctlService(shell: PreviewShell())),
         workspace: PreviewWorkspace(),
-        runHistory: RunHistory()
+        runHistory: RunHistory(),
+        defaults: .preview
     )
 }
 
